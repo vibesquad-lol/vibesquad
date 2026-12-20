@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "vibesquad": {
+      "command": "${HOME}/.vibesquad/bin/vibesquad",
+      "args": ["mcp"]
+    }
+  }
+}

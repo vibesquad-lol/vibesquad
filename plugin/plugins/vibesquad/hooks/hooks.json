@@ -1,0 +1,17 @@
+{
+  "description": "VibeSquad notices when there may be something to share with friends, at most once an hour.",
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ ! -x \"$HOME/.vibesquad/bin/vibesquad\" ] || \"$HOME/.vibesquad/bin/vibesquad\" hook Stop 2>/dev/null || exit 0",
+            "statusMessage": "VibeSquad: looking for a good moment to share",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

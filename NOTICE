@@ -1,0 +1,16 @@
+VibeSquad's pictures
+
+These files are VibeSquad's own, and the MIT license in LICENSE doesn't cover them:
+
+- site/assets/crew/crab.webp, the crab
+- docs/brand/logo/mark-white.svg, the logo
+- docs/brand/logo/app-icon.svg, the app icon
+
+© 2026 Fixie Labs LLC. All rights reserved.
+
+You may copy them only as a part of this repo, of a fork of it, or of the vibesquad.lol package, unchanged. Nothing
+here lets you use the VibeSquad name, logo or characters for anything else. The package carries the same note as
+dist/assets/NOTICE.
+
+Everything else in this repo is under the MIT license in LICENSE, apart from the packages in node_modules, which keep
+their own licenses.

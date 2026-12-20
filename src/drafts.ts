@@ -1,0 +1,263 @@
+import { createHash, randomUUID } from 'node:crypto'
+import { chmodSync, mkdirSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { hasVisible, findPrivateThings, type PictureType, POST, type PrivateThing } from '@vibesquad/core'
+import { readJson, writeJson, writePrivate } from './files.ts'
+import { kindOf } from './folder.ts'
+import { listFolder, apiAddress } from './places.ts'
+import type { Prepared } from './picture.ts'
+import { type Project, projectPath } from './projects.ts'
+import { findSecret } from './secrets.ts'
+import { refusal } from './words.ts'
+
+export type Words = { headline: string; body: string }
+
+/** What the site never got of a draft that is the maker's now, or is gone. Without words when only pictures were missing. */
+type NotSent = Partial<Words> & { pictures?: { file: string; alt: string }[] }
+
+export type Picture = {
+  id: string
+  /** Its id on the site, when the site couldn't take it under the first one. */
+  siteId?: string
+  alt: string
+  /** In the project's pictures folder. Not there for a picture that was added on another computer. */
+  file?: string
+  type?: PictureType
+  bytes?: number
+  width: number
+  height: number
+  stage?: string
+  bar?: string
+  /** True when sending it was tried. */
+  begun?: boolean
+  /** True when the site has it. */
+  up: boolean
+}
+
+export type Draft = Words & {
+  /** The same id here and on the site. */
+  id: string
+  /** The date on this computer when it first went up, or when it was started. */
+  day: string
+  pictures: Picture[]
+  /** Pictures the site may still have. */
+  removed: string[]
+  /** Words that were sent without hearing back. */
+  tried: Words[]
+  /** What the site said last. Not there for a draft that was never sent. */
+  site?: Words & {
+    api: string
+    project: string
+    version: number
+    audience: 'friends' | 'friends_of_friends' | 'public'
+    posted: boolean
+    handEdited: boolean
+    ready: boolean
+  }
+  makerChanged?: { before: Words; after: Words }
+}
+
+export function today(): string {
+  const now = new Date()
+  return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, '0')).join('-')
+}
+
+export const newDraft = (words: Words): Draft => ({
+  id: randomUUID(), day: today(), ...words, pictures: [], removed: [], tried: [],
+})
+
+// draft.json means "never sent". Once the site has a draft it is in sent.json, and stays there
+// after it is posted, until the next one is sent.
+const unsentFile = (project: string) => projectPath(project, 'draft.json')
+const sentFile = (project: string) => projectPath(project, 'sent.json')
+
+function readDraft(path: string): Draft | null {
+  const draft = readJson<Draft>(path)
+  return draft && typeof draft.id === 'string' && typeof draft.headline === 'string' && typeof draft.body === 'string' &&
+    Array.isArray(draft.pictures) ? draft : null
+}
+
+/** The newest first. The second one is the last that was sent. */
+export function drafts({ id }: Pick<Project, 'id'>): Draft[] {
+  const sent = readDraft(sentFile(id))
+  const mine = sent?.site?.api === apiAddress() ? sent : null
+  const unsent = readDraft(unsentFile(id))
+  // Both are there after a stop between the two steps of saving one that was just sent.
+  return [unsent && unsent.id !== mine?.id ? unsent : null, mine].filter((draft) => draft !== null)
+}
+
+export const currentDraft = (project: Pick<Project, 'id'>): Draft | null => drafts(project)[0] ?? null
+
+/** Null when the site has everything that is in the draft. */
+function notSentOf(draft: Draft): NotSent | null {
+  const { headline, body, site, tried } = draft
+  // Of words that were tried once, the only thing that could have arrived is those.
+  const isKnown = site ? sameWords(draft, site) : tried.length === 1 && sameWords(draft, tried[0])
+  const pictures = draft.pictures.filter(({ up }) => !up)
+  return isKnown && !pictures.length ? null : notSentWith(isKnown ? undefined : { headline, body }, pictures)
+}
+
+/** Also keeps what the site never got of the draft before this one, when this one takes its place. */
+export function saveDraft(project: Pick<Project, 'id'>, draft: Draft): void {
+  const { id } = project
+  const before = readDraft(sentFile(id))
+  const lost = before?.site && before.id !== draft.id && notSentOf(before)
+  if (lost) {
+    keepNotSent(project, lost)
+    const { headline, body } = before.site!
+    if (!draft.site) writeJson(sentFile(id), { ...before, headline, body, pictures: before.pictures.filter(({ up }) => up), removed: [], tried: [] })
+  }
+  writeJson(draft.site ? sentFile(id) : unsentFile(id), draft)
+  if (draft.site && readDraft(unsentFile(id))?.id === draft.id) deleteFile(project, { ...draft, site: undefined })
+}
+
+/** For a draft that is in another one now. */
+export const deleteFile = ({ id }: Pick<Project, 'id'>, { site }: Pick<Draft, 'site'>) => rmSync(site ? sentFile(id) : unsentFile(id), { force: true })
+
+/** For a draft that isn't on the site any more. What the site never got of it is kept. */
+export function forgetDraft(project: Pick<Project, 'id'>, draft: Draft): void {
+  const lost = notSentOf(draft)
+  if (lost) keepNotSent(project, lost)
+  deleteFile(project, draft)
+}
+
+/** New words can still go into this one. */
+export const isOpen = ({ site }: Draft) => !site || (!site.posted && !site.handEdited)
+
+/** A new story doesn't go into this one any more. The maker can still be working on it, such as at five past midnight. */
+export const isOfEarlierDay = ({ day }: Draft) => day < today()
+
+/** Keeps a draft that was never sent, when a new one takes its place. saveDraft does it for one that was. */
+export function setAside(project: Pick<Project, 'id'>, draft: Draft): void {
+  if (!draft.site) keepNotSent(project, notSentWith(draft, draft.pictures))
+}
+
+/** True when everything in the draft is on the site. */
+export const isAllSent = (draft: Draft) =>
+  !!draft.site && sameWords(draft, draft.site) && draft.pictures.every(({ up }) => up) && !draft.removed.length
+
+/** Changes exactly when what the maker would see changes. The order of pictures only changes when one comes or goes. */
+export function fingerprint({ headline, body, pictures }: Pick<Draft, 'headline' | 'body' | 'pictures'>): string {
+  const shown = pictures.map(({ id, alt }) => [id, alt]).sort(([a], [b]) => (a < b ? -1 : 1))
+  return createHash('sha256').update(JSON.stringify([headline, body, shown])).digest('hex').slice(0, 12)
+}
+
+export const sameWords = (a: Words, b: Words) => a.headline === b.headline && a.body === b.body
+
+const notSentFile = (project: string) => projectPath(project, 'not-sent.json')
+/** `given` has the pictures that an answer gave back. Their files stay for a week, so they can be used. */
+type SavedNotSent = { words: NotSent[]; given: { file: string; at: number }[] }
+const WEEK = 7 * 24 * 60 * 60_000
+
+function readNotSent(project: string): SavedNotSent {
+  const { words, given } = readJson<SavedNotSent>(notSentFile(project)) ?? {}
+  return { words: Array.isArray(words) ? words : [], given: Array.isArray(given) ? given.filter(({ at }) => Date.now() - at < WEEK) : [] }
+}
+function writeNotSent(project: string, saved: SavedNotSent): void {
+  if (saved.words.length || saved.given.length) writeJson(notSentFile(project), saved)
+  else rmSync(notSentFile(project), { force: true })
+}
+
+export const notSentWith = (words: Words | undefined, pictures: Picture[]): NotSent => {
+  const files = pictures.flatMap(({ file, alt }) => (file ? [{ file, alt }] : []))
+  return { ...(words && { headline: words.headline, body: words.body }), ...(files.length && { pictures: files }) }
+}
+
+/** Keeps what nobody else has, because the draft it was for is the maker's now or is gone. The next answer gives it back. */
+export function keepNotSent({ id }: Pick<Project, 'id'>, lost: NotSent): void {
+  const saved = readNotSent(id)
+  const isNew = (lost.headline !== undefined || lost.pictures) && !saved.words.some((one) => JSON.stringify(one) === JSON.stringify(lost))
+  if (isNew) writeNotSent(id, { ...saved, words: [...saved.words, lost] })
+}
+
+/** The oldest that was kept, with where the pictures are. It isn't kept after this. */
+export function takeNotSent(project: Pick<Project, 'id'>): NotSent | undefined {
+  const saved = readNotSent(project.id)
+  if (!saved.words.length) return
+  const draft = currentDraft(project)
+  const [first, ...words] = saved.words.filter((one) => one.pictures || one.headline !== draft?.headline || one.body !== draft?.body)
+  const given = (first?.pictures ?? []).map(({ file }) => ({ file, at: Date.now() }))
+  writeNotSent(project.id, { words, given: [...saved.given, ...given] })
+  return first && { ...first, ...(first.pictures && { pictures: first.pictures.map(({ file, alt }) => ({ file: picturePath(project.id, file), alt })) }) }
+}
+
+/** True when uninstalling would take something with it that is only on this computer. */
+export function hasUnsent(project: string): boolean {
+  const sent = readDraft(sentFile(project))
+  return kindOf(unsentFile(project)) === 'file' || readNotSent(project).words.length > 0 || (!!sent?.site && !!notSentOf(sent))
+}
+
+const lengthOf = (text: string) => [...text].length
+
+/** The words as the site will take them, or a refusal that says what to change. */
+export function checkWords(given: Words): Words {
+  const [headline, body] = [given.headline, given.body].map((text) => text.replace(/\r\n?/g, '\n').trim())
+  checkText('headline', headline, POST.headlineMax)
+  checkText('body', body, POST.bodyMax)
+  if (!hasVisible(headline)) throw refusal('no_words')
+  return { headline, body }
+}
+
+/** Nothing with a key in it leaves this computer, or is written down on it. */
+export function checkText(field: string, text: string, max: number): void {
+  // First, because looking for a key takes longer the more there is to look through.
+  if (lengthOf(text) > max) throw refusal('too_long', {}, `The ${field} is ${lengthOf(text)} characters. It can be at most ${max}.`)
+  const where = findSecret(text)
+  if (where) {
+    throw refusal('has_a_key', { where: { field, ...where } }, `The ${field} looks like it has a key, a token or a password in it: ` +
+      `line ${where.line}, characters ${where.from} to ${where.to}. Nothing was sent or saved. Take that part out, then try again.`)
+  }
+  if (/\p{Surrogate}|\0/u.test(text)) throw refusal('missing', {}, `The ${field} has a character in it that isn't text. Take it out, then try again.`)
+}
+
+export type Marked = PrivateThing & { field: string; mediaId?: string }
+/** Private things that aren't keys. The maker sees them marked and decides. */
+export const markedIn = (field: string, text: string): Marked[] => findPrivateThings(text).map((thing) => ({ field, ...thing }))
+export const markedInDraft = ({ headline, body, pictures }: Pick<Draft, 'headline' | 'body' | 'pictures'>): Marked[] => [
+  ...markedIn('headline', headline), ...markedIn('body', body),
+  ...pictures.flatMap(({ id, alt }) => markedIn('alt', alt).map((one) => ({ ...one, mediaId: id }))),
+]
+
+const endings: Record<PictureType, string> = { 'image/webp': 'webp', 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif' }
+
+export const picturePath = (project: string, file: string) => projectPath(project, 'pictures', file)
+
+/** Null when the folder or the file isn't ours to read. */
+export function ownPicture(project: string, { file }: Picture): string | null {
+  if (!file || kindOf(projectPath(project, 'pictures')) !== 'folder') return null
+  const path = picturePath(project, file)
+  return /^[0-9a-f-]{36}\.(webp|png|jpg|gif)$/.test(file) && kindOf(path) === 'file' ? path : null
+}
+
+export function addPicture(project: Project, draft: Draft, { bytes, animated: _animated, ...picture }: Prepared, alt: string): Picture {
+  const id = randomUUID()
+  const folder = projectPath(project.id, 'pictures')
+  if (!['nothing', 'folder'].includes(kindOf(folder))) throw refusal('unsure')
+  mkdirSync(folder, { recursive: true, mode: 0o700 })
+  chmodSync(folder, 0o700)
+  const added: Picture = { id, alt, file: `${id}.${endings[picture.type]}`, bytes: bytes.length, ...picture, up: false }
+  writePrivate(join(folder, added.file!), bytes)
+  draft.pictures.push(added)
+  return added
+}
+
+/** Deletes the picture files that no draft here uses any more. */
+export function tidyPictures({ id }: Pick<Project, 'id'>): void {
+  const folder = projectPath(id, 'pictures')
+  if (kindOf(folder) !== 'folder') return
+  const { words, given } = readNotSent(id)
+  const used = [...drafts({ id }), ...words, { pictures: given }].flatMap(({ pictures = [] }) => pictures.map(({ file }) => file))
+  for (const name of listFolder(folder)) if (!used.includes(name)) rmSync(join(folder, name), { recursive: true, force: true })
+}
+
+/** Turns it into a draft that the site doesn't know, with the same words and pictures. */
+export function startOver(project: Pick<Project, 'id'>, draft: Draft): void {
+  if (!draft.site) return
+  const before = { ...draft }
+  // Pictures that are only on the site stay there, with the draft before this one.
+  const pictures = draft.pictures.filter((picture) => ownPicture(project.id, picture))
+    .map((picture) => ({ ...picture, siteId: randomUUID(), begun: false, up: false }))
+  Object.assign(draft, newDraft({ headline: draft.headline, body: draft.body }), { pictures, site: undefined, makerChanged: undefined })
+  writeJson(unsentFile(project.id), draft)
+  deleteFile(project, before)
+}

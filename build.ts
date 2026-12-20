@@ -1,0 +1,67 @@
+import { chmodSync, copyFileSync, cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { build as bundle } from 'esbuild'
+import { notices } from './licenses.ts'
+
+const helper = fileURLToPath(new URL('.', import.meta.url))
+/** The folder with node_modules in it. Paths in the program and in a build's notes are from there. */
+const root = dirname(fileURLToPath(new URL('./node_modules/', import.meta.url)))
+const fonts = './node_modules/@expo-google-fonts/bricolage-grotesque'
+/** What the pages on a person's computer are drawn with, from this folder. They load nothing from anywhere else. */
+export const assets = {
+  './site/src/stage/stage.css': 'stage.css',
+  './site/assets/crew/crab.webp': 'crab.webp',
+  './docs/brand/logo/mark-white.svg': 'mark.svg',
+  './docs/brand/logo/app-icon.svg': 'icon.svg',
+  [`${fonts}/500Medium/BricolageGrotesque_500Medium.ttf`]: 'medium.ttf',
+  [`${fonts}/700Bold/BricolageGrotesque_700Bold.ttf`]: 'bold.ttf',
+  [`${fonts}/800ExtraBold/BricolageGrotesque_800ExtraBold.ttf`]: 'heavy.ttf',
+  [`${fonts}/LICENSE_FONT`]: 'LICENSE_FONT',
+  'licenses/our-pictures.txt': 'NOTICE',
+}
+const read = (path: string) => JSON.parse(readFileSync(path, 'utf8'))
+const write = (path: string, value: object) => writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`)
+
+/**
+ * Makes the folder that the package carries, and that setup copies to a person's computer as it is. Its package.json and
+ * lock file are only for the one package it installs there. The program is left readable, so people can see what it does.
+ */
+export async function build(out = join(helper, 'dist'), version?: string): Promise<void> {
+  const { name, license, engines, dependencies, version: current } = read(join(helper, 'package.json'))
+  rmSync(out, { recursive: true, force: true })
+  const { metafile } = await bundle({
+    entryPoints: { cli: join(helper, 'src/cli.ts'), hook: join(helper, 'src/hook-program.ts') }, outdir: out, outExtension: { '.js': '.mjs' }, bundle: true, platform: 'node', format: 'esm',
+    // Older than what it needs, so setup can still start on an old Node and say so.
+    target: 'node16', external: Object.keys(dependencies), logLevel: 'warning',
+    absWorkingDir: root, metafile: true,
+  })
+  const used = Object.values(metafile.outputs).flatMap(({ inputs }) => Object.entries(inputs)).filter(([, { bytesInOutput }]) => bytesInOutput)
+  writeFileSync(join(out, 'THIRD-PARTY-NOTICES'), notices(used.map(([path]) => join(root, path))))
+  chmodSync(join(out, 'cli.mjs'), 0o755)
+  copyFileSync(join(helper, 'launcher.sh'), join(out, 'launcher.sh'))
+  // The lock that setup installs sharp with, in ~/.vibesquad. It changes whenever `dependencies` in package.json does.
+  copyFileSync(join(helper, 'installed-lock.json'), join(out, 'package-lock.json'))
+  write(join(out, 'package.json'), { name, version: version ?? current, private: true, license, type: 'module', engines, dependencies })
+  copyFileSync(join(helper, 'LICENSE'), join(out, 'LICENSE'))
+  cpSync(join(helper, 'plugin'), join(out, 'plugin'), { recursive: true })
+  for (const [from, to] of Object.entries(assets)) cpSync(new URL(from, import.meta.url), join(out, 'assets', to), { recursive: true })
+  const manifest = join(out, 'plugin/plugins/vibesquad/.claude-plugin/plugin.json')
+  write(manifest, { ...read(manifest), version: version ?? current })
+}
+
+/** The whole package as another version, in a folder of its own, for trying an update without changing a file here. */
+export async function buildPackage(version: string, folder: string): Promise<void> {
+  const { scripts: _scripts, devDependencies: _devDependencies, ...carried } = read(join(helper, 'package.json'))
+  await build(join(folder, 'dist'), version)
+  write(join(folder, 'package.json'), { ...carried, version })
+  for (const name of ['README.md', 'LICENSE']) copyFileSync(join(helper, name), join(folder, name))
+}
+
+// node build.ts                  makes dist/
+// node build.ts 0.2.0 <folder>   makes a folder to run `npm pack` on, as that version
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const [version, folder] = process.argv.slice(2)
+  if (version && !folder) throw new Error('Say which folder to make it in: node build.ts 0.2.0 <folder>')
+  await (version ? buildPackage(version, folder) : build())
+}

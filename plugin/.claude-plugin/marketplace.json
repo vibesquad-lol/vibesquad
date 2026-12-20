@@ -1,0 +1,14 @@
+{
+  "name": "vibesquad",
+  "description": "Short posts for your friends about what you build.",
+  "owner": {
+    "name": "VibeSquad"
+  },
+  "plugins": [
+    {
+      "name": "vibesquad",
+      "source": "./plugins/vibesquad",
+      "description": "Drafts a short post for your friends about what you built today."
+    }
+  ]
+}

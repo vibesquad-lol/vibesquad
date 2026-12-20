@@ -1,0 +1,50 @@
+{
+  "name": "vibesquad.lol",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Puts VibeSquad into Claude Code, so friends can see what you build.",
+  "homepage": "https://vibesquad.lol",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vibesquad-lol/vibesquad.git"
+  },
+  "bugs": {
+    "url": "https://github.com/vibesquad-lol/vibesquad/issues"
+  },
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "vibesquad": "dist/cli.mjs"
+  },
+  "files": [
+    "dist"
+  ],
+  "workspaces": [
+    "core"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node build.ts",
+    "prepack": "node build.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "sharp": "0.35.6"
+  },
+  "devDependencies": {
+    "@expo-google-fonts/bricolage-grotesque": "^0.4.2",
+    "@modelcontextprotocol/server": "2.6.0",
+    "@types/node": "^22.0.0",
+    "@vibesquad/core": "*",
+    "esbuild": "0.28.2",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "fsevents": false
+  }
+}

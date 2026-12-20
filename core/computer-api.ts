@@ -1,0 +1,87 @@
+import type { PrivateThing } from './private-things.ts'
+
+// What the helper on a computer and the `computer` function on VibeSquad's server say to each other.
+
+/** The agents a computer can connect. The server keeps the same ids. */
+export const AGENTS = { claude_code: 'Claude Code' } as const
+export type Agent = keyof typeof AGENTS
+
+/** The database refuses a longer name. */
+export const COMPUTER_NAME_MAX = 60
+export const KEY_PREFIX = 'vsk_'
+
+/** Paths after /functions/v1/computer. All but `connect` need `Authorization: Bearer <key>`. */
+export const computerRoutes = {
+  connect: '/connect',
+  me: '/me',
+  projects: '/projects',
+  drafts: '/drafts',
+  draft: (id: string) => `/drafts/${id}`,
+  ready: (id: string) => `/drafts/${id}/ready`,
+  startMedia: '/media/start',
+  finishMedia: '/media/finish',
+  removeMedia: '/media/remove',
+} as const
+
+/** The verifier is 43 to 128 characters of A-Z a-z 0-9 - . _ ~, and its SHA-256 in base64url is the page's challenge. */
+export type ConnectRequest = { code: string; verifier: string }
+export type ConnectReply = { key: string; maker: { handle: string } }
+
+export type MeReply = {
+  handle: string
+  projects: { id: string; name: string; slug: string; mode: 'off' | 'ask' | 'auto' }[]
+}
+
+export type ProjectRequest = { name: string; description?: string; link?: string | null; slug: string }
+export type ProjectReply = { id: string; slug: string }
+
+/** `draft` is an id the helper picked before it sent this. `day` is the date on the maker's computer, as 2026-12-20. */
+export type SaveDraftRequest = {
+  project: string
+  day: string
+  draft: string
+  /** The version these words are based on, or null for a new draft. */
+  baseVersion: number | null
+  headline: string
+  body: string
+}
+export type Marked = PrivateThing & { field: 'headline' | 'body' }
+export type SaveDraftReply = { id: string; version: number; url: string; marked: Marked[] }
+
+export type DraftReply = {
+  status: 'draft' | 'posted'
+  version: number
+  headline: string
+  body: string
+  media: {
+    id: string
+    kind: 'picture' | 'animation'
+    width: number | null
+    height: number | null
+    alt: string
+    state: 'uploading' | 'ready'
+  }[]
+  handEdited: boolean
+  audience: 'friends' | 'friends_of_friends' | 'public'
+  url: string
+}
+
+export type ReadyRequest = { version: number }
+export type ReadyReply = { url: string }
+
+/** `mediaId` is an id the helper picked before it sent this. */
+export type StartMediaRequest = { draft: string; type: string; bytes: number; alt: string; mediaId: string }
+/** Without an `uploadUrl` the file is there from an earlier try, and only has to be finished. */
+export type StartMediaReply = { mediaId: string; uploadUrl: string | null; version: number }
+export type FinishMediaRequest = { mediaId: string; stage?: string; bar?: string }
+export type RemoveMediaRequest = { mediaId: string }
+export type MediaReply = { version: number }
+
+export type DisconnectReply = { disconnected: true }
+
+/**
+ * Any answer that isn't a 200. `address_taken` comes with `ideas`. `draft_changed` comes with the `id` of the draft
+ * the day has, when there is one to read. `draft_gone` means the maker threw this draft away: its id is used up, and
+ * new work starts a new draft with a new id. `try_later` is a failure on our side, and the same request can go again.
+ */
+export type ErrorReply = { error: string; ideas?: string[]; id?: string }
