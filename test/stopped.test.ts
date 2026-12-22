@@ -122,7 +122,7 @@ test.each([
     else expect(ran.code === 0 || ran.stderr.includes('disk is full'), about).toBe(true)
     const now = existsSync(file) ? readFileSync(file, 'utf8') : null
     if (now !== text) {
-      expect(JSON.parse(now!).permissions.allow, about).toHaveLength(6)
+      expect(JSON.parse(now!).permissions.allow, about).toHaveLength(7)
       expect(JSON.parse(now!).model, about).toBe(text === null ? undefined : 'opus')
     }
     const again = existsSync(at.launcher) ? await at.installed(['uninstall', '--yes']) : await at.cli(one, ['uninstall', '--yes'])

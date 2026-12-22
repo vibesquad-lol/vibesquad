@@ -7,6 +7,7 @@ import { refused } from './answers.ts'
 import { here, versionIn } from './places.ts'
 import { refreshModes } from './site.ts'
 import { runTool, type Tool, tools } from './tools.ts'
+import { lookForUpdate } from './update.ts'
 import { refusal } from './words.ts'
 
 const INSTRUCTIONS = 'vibesquad is where makers show friends what they build. These tools write a short draft about it. ' +
@@ -76,5 +77,10 @@ export function serveTools(): void {
     return server
   })
   // Reading the key holds this program up for a moment, so first it answers the agent. Nobody asked for this, so nobody hears about it.
-  setTimeout(() => void refreshModes().catch(() => {}), 1000).unref()
+  setTimeout(() => {
+    void refreshModes().catch(() => {})
+    void lookForUpdate()
+  }, 1000).unref()
+  // An agent can stay open for days. This mostly finds that it isn't time yet.
+  setInterval(() => void lookForUpdate(), 60 * 60_000).unref()
 }

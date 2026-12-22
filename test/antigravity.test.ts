@@ -1,10 +1,11 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { get } from 'node:http'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 import { AGENTS, agent, together } from '../src/agents.ts'
 import { antigravity } from '../src/antigravity.ts'
 import { claudeCode } from '../src/claude.ts'
-import { checkStandIns, listing, liveIn, makeHome, pack, removeTemporaryFolders, temporaryFolder, type Home } from './home.ts'
+import { checkStandIns, listing, liveIn, makeHome, pack, removeTemporaryFolders, runningIn, temporaryFolder, type Home } from './home.ts'
 
 let packed: string
 let newer: string
@@ -12,7 +13,17 @@ let place: Home
 vi.setConfig({ testTimeout: 30_000 })
 beforeAll(async () => { [packed, newer] = await Promise.all([pack(), pack('0.2.0')]) })
 beforeEach(() => { place = makeHome() })
-afterEach(() => { vi.unstubAllEnvs() })
+afterEach(() => {
+  vi.unstubAllEnvs()
+  // The desk that an agent's setup started, to open its Connect link.
+  for (const pid of runningIn(place.root)) {
+    try {
+      process.kill(pid, 'SIGKILL')
+    } catch {
+      // It ended by itself.
+    }
+  }
+})
 afterAll(removeTemporaryFolders)
 
 /** Sets up the packed copy in Claude Code only, as `npx vibesquad.lol` does, then runs the helper's code in this process, in that home. */
@@ -231,7 +242,7 @@ test('claudeCode as an AgentPlugin behaves as claude.ts did: the existing instal
 const terminal = { AT_A_TERMINAL: 'yes' }
 const ASK_CLAUDE = 'Add vibesquad to Claude Code? [Y/n] '
 const ASK_AGY = 'Add vibesquad to Antigravity? [Y/n] '
-const DRAFTS_CLAUDE = 'May Claude Code write private drafts, with pictures from this computer, without asking each time? Creating a project and posting will still ask. [y/N] '
+const DRAFTS_CLAUDE = 'May Claude Code write private drafts, with pictures from this computer, and remember how you want your posts, without asking each time? Creating a project and posting will still ask. [y/N] '
 const HELPER = 'A small helper in ~/.vibesquad'
 const IN_CLAUDE = 'The vibesquad plugin in Claude Code'
 const IN_AGY = 'The vibesquad plugin in Antigravity'
@@ -313,7 +324,7 @@ test('a later setup updates only where vibesquad is, and asks a person about the
   expect(no.stdout).not.toContain(other)
   expect(place.agyChanges()).toEqual([])
   // Antigravity is new, so its drafts question comes between.
-  const drafts = 'May Antigravity write private drafts, with pictures from this computer, without asking each time? Creating a project and posting will still ask. [y/N] '
+  const drafts = 'May Antigravity write private drafts, with pictures from this computer, and remember how you want your posts, without asking each time? Creating a project and posting will still ask. [y/N] '
   const yes = await place.cli(newer, [], { extra: terminal, answers: [[too, 'y\n'], [CONNECT, 'n\n'], [drafts, 'n\n']] })
   expect(yes.stdout).toContain('vibesquad 0.2.0 is in Claude Code and Antigravity.\n')
   expect(yes.stdout.split(drafts)[1]).toContain(`${RELOAD_AGY}\n${WHAT_TO_SAY}\n`)
@@ -476,4 +487,54 @@ test('when vibesquad is in no agent any more, setup asks as the first time, and 
   expect(noes.stdout).toMatch(/Nothing was changed\.\n$/)
   expect(place.claudeChanges()).toEqual([])
   expect(place.agyPlugins()).toEqual([])
+})
+
+/** As a browser that goes to the page. `fetch` says that it doesn't. */
+const open = (url: string, headers = {}) => new Promise<{ text: string; cookie?: string }>((resolve, reject) => {
+  get(url, { headers, agent: false }, async (response) => {
+    let text = ''
+    for await (const part of response.setEncoding('utf8')) text += part
+    resolve({ text, cookie: response.headers['set-cookie']?.[0] })
+  }).on('error', reject)
+})
+/** The creatures on the pages of a link from setup: while it connects goes by the same way as after it failed. */
+async function creaturesFor(args: string[], change: (link: Record<string, unknown>) => void = () => {}): Promise<string[]> {
+  const { connect } = await json(args)
+  const file = join(place.vibesquad, 'connect.json')
+  const seen: string[][] = []
+  const headers = { cookie: (await open(connect.link)).cookie!.split(';')[0] }
+  const page = async (url: string) => {
+    const { text: html } = await open(url, headers)
+    expect(html).toContain('<h1>')
+    seen.push([...html.matchAll(/<img class="creature" alt="([^"]*)"/g)].map(([, alt]) => alt))
+  }
+  for (const values of [{ status: 'failed', why: 'offline' }, { status: 'dropped' }]) {
+    const saved = JSON.parse(readFileSync(file, 'utf8'))
+    Object.assign(saved.links.at(-1), values)
+    change(saved.links.at(-1))
+    writeFileSync(file, JSON.stringify(saved))
+    await page(values.status === 'failed' ? connect.link.replace('/c/', '/connected/') : connect.link)
+  }
+  expect(seen[1]).toEqual(seen[0])
+  return seen[0]
+}
+const [CRAB, APPLE] = ['The crab (Claude Code)', 'The apple (Antigravity)']
+
+test('the pages of a link from setup show the creatures of the agents vibesquad is in, and none when that isn’t known', async () => {
+  expect(await creaturesFor(['setup', '--yes'])).toEqual([CRAB, APPLE])
+  // As a helper from before this one saved it.
+  expect(await creaturesFor(['setup', '--yes'], (link) => { delete link.agents })).toEqual([])
+  // `connect` looks for itself.
+  const { link } = JSON.parse((await place.installed(['connect', '--json'])).stdout)
+  const { links } = JSON.parse(readFileSync(join(place.vibesquad, 'connect.json'), 'utf8'))
+  expect(link).toContain(links.at(-1).page)
+  expect(links.at(-1).agents).toEqual(['claude_code', 'antigravity'])
+})
+
+test('with one of the two agents, the pages of a link from setup show only that one’s creature', async () => {
+  expect(await creaturesFor(['setup', 'antigravity', '--yes'])).toEqual([APPLE])
+  place = makeHome()
+  expect(await creaturesFor(['setup', 'claude', '--yes'])).toEqual([CRAB])
+  // Setup for the other one adds to it.
+  expect(await creaturesFor(['setup', 'antigravity', '--yes'])).toEqual([CRAB, APPLE])
 })

@@ -6,10 +6,11 @@ import {
 import { readFileSync } from 'node:fs'
 import { askSite, isConnected, upload } from './api.ts'
 import { connectingAgent } from './connect.ts'
-import { deleteFile, type Draft, fingerprint, keepNotSent, notSentWith, ownPicture, type Picture, sameWords, saveDraft, startOver, today } from './drafts.ts'
+import { deleteFile, type Draft, fingerprint, keepNotSent, notSentWith, ownPicture, type Picture, rememberPosted, sameWords, saveDraft, startOver, today } from './drafts.ts'
 import { apiAddress, siteAddress } from './places.ts'
 import { allProjects, noteMode, onSite, type Project, projectPath, readProject, saveProject } from './projects.ts'
 import { holding } from './lock.ts'
+import { learnFrom } from './voice.ts'
 import { refusal, Refusal, type Word, wordOf } from './words.ts'
 
 // Makes the site's draft the same as the one on this computer. Call these while holding the project's lock: every step is
@@ -113,7 +114,9 @@ export async function look(project: Project, draft: Draft): Promise<Synced | und
   if (theirs) {
     // Words were sent and nobody heard back, but they did arrive.
     draft.site ??= { ...blank(project), ...draft.tried.at(-1) }
-    return take(project, draft, theirs)
+    const taken = take(project, draft, theirs)
+    await learnFrom(project, draft)
+    return taken
   }
   if (draft.site) return { at: 'gone' }
   draft.tried = []
@@ -152,6 +155,7 @@ function take(project: Project, draft: Draft, theirs: DraftReply, save = () => s
   const placeOf = (picture: Picture) => (places.indexOf(siteIdOf(picture)) + places.length + 1) % (places.length + 1)
   draft.pictures.sort((a, b) => placeOf(a) - placeOf(b))
   save()
+  if (posted) rememberPosted(project, draft)
   if (closed) return { at: 'closed', draft }
   return fingerprint(draft) === before ? undefined : { at: 'changed', draft }
 }

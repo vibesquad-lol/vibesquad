@@ -4,7 +4,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import type { AddressInfo } from 'node:net'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { finishConnect } from './after-connect.ts'
-import { claim, connectPage, dropShared, HOUR, isJustOpened, isOld, isTheirs, type Link, links, updateLink } from './connect.ts'
+import { agentsOf, claim, connectPage, dropShared, HOUR, isJustOpened, isOld, isTheirs, type Link, links, updateLink } from './connect.ts'
 import { type Desk, myVersion, previewToken, prove, readDesk } from './desk.ts'
 import { drafts, ownPicture } from './drafts.ts'
 import { writeJson } from './files.ts'
@@ -145,10 +145,10 @@ export async function runDesk(name: string, follows: boolean): Promise<void> {
     if (!cookie && !isTheirs(request, link)) {
       if (!isWaiting) return notTheirs(response, link)
       await dropShared(link)
-      return send(response, 410, twoBrowsersPage(link.agent, !link.project))
+      return send(response, 410, twoBrowsersPage(agentsOf(link), !link.project))
     }
     if (!isWaiting) return redirect(response, `/connected/${page}`)
-    if (!cookie && !isJustOpened(link)) return send(response, 410, openedBeforePage(link.agent, !link.project))
+    if (!cookie && !isJustOpened(link)) return send(response, 410, openedBeforePage(agentsOf(link), !link.project))
     redirect(response, connectPage(link, port), cookie)
   }
 
@@ -156,11 +156,11 @@ export async function runDesk(name: string, follows: boolean): Promise<void> {
   function isEnded(response: ServerResponse, link: Link): boolean {
     const isTooOld = link.status === 'waiting' && isOld(link) && !jobs.has(link.state)
     const page = link.status === 'dropped' ? newerLinkPage : link.status === 'shared' ? twoBrowsersPage : isTooOld ? oldLinkPage : undefined
-    if (page) send(response, 410, page(link.agent, !link.project))
+    if (page) send(response, 410, page(agentsOf(link), !link.project))
     return !!page
   }
 
-  const notTheirs = (response: ServerResponse, { status, agent }: Link) => send(response, 403, (status === 'done' ? connectedAlreadyPage : otherBrowserPage)(agent))
+  const notTheirs = (response: ServerResponse, link: Link) => send(response, 403, (link.status === 'done' ? connectedAlreadyPage : otherBrowserPage)(agentsOf(link)))
 
   /** The browser comes back from the Connect page. */
   function connected(request: IncomingMessage, response: ServerResponse, query: URLSearchParams): void {
@@ -188,9 +188,9 @@ export async function runDesk(name: string, follows: boolean): Promise<void> {
     // The desk can have been started again in the middle of it.
     if (link.status === 'working' || (again && canPass(link.why))) start(link)
     if (again) return redirect(response, `/connected/${page}`)
-    if (jobs.has(link.state)) return send(response, 200, workingPage(link.agent, !link.project))
-    if (isOver(link.why)) return send(response, 410, oldLinkPage(link.agent, !link.project))
-    send(response, 200, failedPage(link.why!, `/connected/${page}/again`, link.agent, !link.project))
+    if (jobs.has(link.state)) return send(response, 200, workingPage(agentsOf(link), !link.project))
+    if (isOver(link.why)) return send(response, 410, oldLinkPage(agentsOf(link), !link.project))
+    send(response, 200, failedPage(link.why!, `/connected/${page}/again`, agentsOf(link), !link.project))
   }
 
   /** Does the work once, however often the page is loaded. */

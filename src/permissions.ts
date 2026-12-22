@@ -67,7 +67,7 @@ const ruleSetOf = (path: string) => (path === RULE_SETS.antigravity.settingsFile
 const nameOf = (rules: RuleSet) => agent(rules.agent).name
 
 export const question = (agents: AgentPlugin[]) =>
-  `May ${together(agents)} write private drafts, with pictures from this computer, without asking each time? Creating a project and posting will still ask.`
+  `May ${together(agents)} write private drafts, with pictures from this computer, and remember how you want your posts, without asking each time? Creating a project and posting will still ask.`
 /** With `only`, for that one agent. */
 export const draftsCommand = (which: 'allow' | 'ask', only?: AgentId) => `${show(places.launcher())} drafts ${which}${only ? ` ${only}` : ''}`
 
@@ -261,7 +261,12 @@ function describeOne(set: RuleSet): { drafts: Drafts; line: string } {
   if (denied.length) return { drafts: 'blocked', line: wontUse(name, denied) }
   if (own.length) return { drafts: 'ask', line: askFirst(name, own) }
   const rules = listIn(settings, 'allow')
-  if (missingFrom(set, rules).length) return asks
+  const missing = missingFrom(set, rules)
+  // The rules from before an update that brought another tool.
+  if (missing.length && !missing.includes(set.tool('preview_draft')) && !missing.includes(SKILL)) {
+    return { drafts: 'ask', line: `${name} may write private drafts without asking, but still asks before a part of it. To change that: ${draftsCommand('allow')}` }
+  }
+  if (missing.length) return asks
   const ours = addedTo(path, settings)
   const without = [...rules]
   for (const rule of ours) without.splice(without.lastIndexOf(rule), 1)

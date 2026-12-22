@@ -39,7 +39,7 @@ test('the rules are the skill and the tools it may use, one by one, and never th
   const skill = readFileSync(join(import.meta.dirname, '../plugin/plugins/vibesquad/skills/vibesquad-post/SKILL.md'), 'utf8')
   const inSkill = /^allowed-tools: (.*)$/m.exec(skill)![1].split(', ')
   expect(RULES).toEqual(['Skill(vibesquad:vibesquad-post)', ...inSkill])
-  expect(RULES).toEqual(['Skill(vibesquad:vibesquad-post)', ...['get_status', 'save_note', 'preview_draft', 'attach_media', 'remove_media'].map((name) => own + name)])
+  expect(RULES).toEqual(['Skill(vibesquad:vibesquad-post)', ...['get_status', 'save_note', 'save_feedback', 'preview_draft', 'attach_media', 'remove_media'].map((name) => own + name)])
   expect(RULES.join()).not.toMatch(/\*|setup_project|submit_draft/)
 })
 
@@ -290,7 +290,7 @@ test('only rules of ours are ever taken out, whatever the note about them says',
   }
 })
 
-const question = 'May Claude Code write private drafts, with pictures from this computer, without asking each time? Creating a project and posting will still ask. [y/N] '
+const question = 'May Claude Code write private drafts, with pictures from this computer, and remember how you want your posts, without asking each time? Creating a project and posting will still ask. [y/N] '
 const add = 'Add vibesquad to Claude Code? [Y/n] '
 const connect = 'Connect this computer to your vibesquad account? [Y/n] '
 const extra = { AT_A_TERMINAL: 'yes' }
@@ -414,15 +414,15 @@ const writeAgy = (text: string) => {
   mkdirSync(dirname(agyFile()), { recursive: true })
   writeFileSync(agyFile(), text)
 }
-const AGY_RULES = ['get_status', 'save_note', 'preview_draft', 'attach_media', 'remove_media'].map((name) => `mcp(vibesquad_vibesquad/${name})`)
+const AGY_RULES = ['get_status', 'save_note', 'save_feedback', 'preview_draft', 'attach_media', 'remove_media'].map((name) => `mcp(vibesquad_vibesquad/${name})`)
 const allowAgy = () => allowIn(['antigravity'])
 const ALLOW = '~/.vibesquad/bin/vibesquad drafts allow'
 const ASK = '~/.vibesquad/bin/vibesquad drafts ask'
-const bothQuestion = 'May Claude Code and Antigravity write private drafts, with pictures from this computer, without asking each time? Creating a project and posting will still ask. [y/N] '
-const agyQuestion = 'May Antigravity write private drafts, with pictures from this computer, without asking each time? Creating a project and posting will still ask. [y/N] '
+const bothQuestion = 'May Claude Code and Antigravity write private drafts, with pictures from this computer, and remember how you want your posts, without asking each time? Creating a project and posting will still ask. [y/N] '
+const agyQuestion = 'May Antigravity write private drafts, with pictures from this computer, and remember how you want your posts, without asking each time? Creating a project and posting will still ask. [y/N] '
 const addAgy = 'Add vibesquad to Antigravity? [Y/n] '
 
-test('drafts allow adds the five Antigravity rules to permissions.allow, and drafts ask takes exactly those out again', async () => {
+test('drafts allow adds the six Antigravity rules to permissions.allow, and drafts ask takes exactly those out again', async () => {
   made()
   expect(RULE_SETS.antigravity.rules).toEqual(AGY_RULES)
   writeAgy(JSON.stringify({ permissions: { allow: ['command(git)', AGY_RULES[1]] } }))
@@ -437,6 +437,16 @@ test('drafts allow adds the five Antigravity rules to permissions.allow, and dra
   await askEachTime()
   expect(JSON.parse(agyNow()).permissions.allow).toEqual(['command(git)', AGY_RULES[1]])
   expect(describeIn(['antigravity'])[0].drafts).toBe('ask')
+})
+
+test('rules from a version with fewer tools still count, and the new one is asked about until the maker allows it', async () => {
+  made()
+  const older = RULES.filter((rule) => !rule.endsWith('save_feedback'))
+  writeFileSync(file, JSON.stringify({ permissions: { allow: older } }))
+  expect(describeDrafts()).toEqual({ drafts: 'ask', line: `Claude Code may write private drafts without asking, but still asks before a part of it. To change that: ${ALLOW}` })
+  await allowDrafts()
+  expect(JSON.parse(now()).permissions.allow).toEqual([...older, `${own}save_feedback`])
+  expect(describeDrafts().drafts).toBe('allow')
 })
 
 test('the rest of Antigravity’s settings.json comes through byte for byte', async () => {
@@ -549,6 +559,30 @@ test('a Claude Code that was in already, without rules, isn’t asked about agai
   expect(ran.stdout).not.toContain('May Claude Code')
   expect(JSON.parse(agyNow())).toEqual({ permissions: { allow: AGY_RULES } })
   expect(existsSync(file)).toBe(false)
+})
+
+test('an agent that still had the plugin from before is in the drafts question too, when setup asks to add it', async () => {
+  // vibesquad's folder went away without uninstall, and Antigravity kept the plugin.
+  await place.cli(packed, ['setup', 'antigravity', '--yes'])
+  rmSync(place.vibesquad, { recursive: true })
+  expect(place.agyPlugins()).toMatchObject([{ name: 'vibesquad' }])
+  const answers: [string, string][] = [[add, 'y\n'], [addAgy, 'y\n'], [connect, 'n\n'], ['May ', 'y\n']]
+  const ran = await place.cli(packed, ['setup'], { extra, answers })
+  expect(ran).toMatchObject({ code: 0, stderr: '' })
+  expect(ran.stdout).toContain(bothQuestion)
+  for (const name of ['Claude Code', 'Antigravity']) expect(ran.stdout).toContain(`${name} may write private drafts without asking now.`)
+  expect(JSON.parse(now())).toEqual({ permissions: { allow: RULES } })
+  expect(JSON.parse(agyNow())).toEqual({ permissions: { allow: AGY_RULES } })
+})
+
+test('an agent whose own rules allow drafts already is named in the question too, and a no says that it still may', async () => {
+  writeAgy('{"permissions":{"allow":["mcp(*)"]}}')
+  const ran = await place.cli(packed, ['setup'], { extra, answers: [[add, 'y\n'], [addAgy, 'y\n'], [connect, 'n\n'], ['May ', 'n\n']] })
+  expect(ran).toMatchObject({ code: 0, stderr: '' })
+  expect(ran.stdout).toContain(bothQuestion)
+  expect(ran.stdout).toContain('Antigravity may write private drafts without asking, because of rules of your own in ~/.gemini/antigravity-cli/settings.json.\n')
+  expect(existsSync(file)).toBe(false)
+  expect(agyNow()).toBe('{"permissions":{"allow":["mcp(*)"]}}')
 })
 
 test.each([['the first question', [[add, '\x03']]], ['the second question', [[add, 'y\r'], [addAgy, '\x03']]], ['Ctrl+D at the second question', [[add, 'y\r'], [addAgy, '\x04']]]] as [string, [string, string][]][])(

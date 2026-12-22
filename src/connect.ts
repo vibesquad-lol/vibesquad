@@ -1,7 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { hostname } from 'node:os'
 import type { IncomingMessage } from 'node:http'
-import { type Agent, COMPUTER_NAME_MAX, tidy } from '@vibesquad/core'
+import { type Agent, AGENTS, COMPUTER_NAME_MAX, tidy } from '@vibesquad/core'
 import { isConnected } from './api.ts'
 import { readJson, writeJson } from './files.ts'
 import { holding } from './lock.ts'
@@ -33,6 +33,8 @@ export type Link = {
   goTo?: string
   /** Which agent asked. The desk that opens the Connect page is another program, so it reads it from here. */
   agent?: Agent
+  /** The agents whose creatures its pages show. A link from setup is nobody's in particular, so it has all that vibesquad is in. */
+  agents?: Agent[]
 }
 type Saved = { links: Link[]; justConnected?: boolean; account?: { api: string; handle: string } }
 
@@ -61,9 +63,9 @@ export function connectingAgent(): Agent {
 export const links = () => read().links.filter(({ api }) => api === apiAddress())
 
 /** A new link for the maker's browser, for this project's draft, or with no project only to connect. The one before it stops working. */
-export async function newLink(project: string | undefined, port: number): Promise<string> {
+export async function newLink(project: string | undefined, port: number, agents: Agent[] = [connectingAgent()]): Promise<string> {
   const link: Link = {
-    state: random(), verifier: random(), page: random(), at: Date.now(), api: apiAddress(), project, status: 'waiting', agent: connectingAgent(),
+    state: random(), verifier: random(), page: random(), at: Date.now(), api: apiAddress(), project, status: 'waiting', agent: connectingAgent(), agents,
   }
   await change((saved) => {
     for (const one of saved.links) if (one.project === project && ['waiting', 'shared'].includes(one.status)) one.status = 'dropped'
@@ -73,6 +75,10 @@ export async function newLink(project: string | undefined, port: number): Promis
   })
   return `http://127.0.0.1:${port}/c/${link.page}`
 }
+
+/** A link that an older helper saved doesn't always say, and then it's none. */
+export const agentsOf = ({ agent, agents, project }: Link): Agent[] =>
+  (Array.isArray(agents) ? agents : project && agent ? [agent] : []).filter((one) => Object.hasOwn(AGENTS, one))
 
 /** Our site's Connect page for a link. */
 export function connectPage({ verifier, state, agent }: Link, port: number): string {

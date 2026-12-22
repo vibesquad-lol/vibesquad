@@ -4,7 +4,7 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
-import { buildPackage } from '../build.ts'
+import { buildPackage, stampOf } from '../build.ts'
 import { AGENT_WAIT } from '../src/connect-now.ts'
 import { commandOf, tools } from '../src/tools.ts'
 import { checkStandIns, hookLine, listing, makeHome, pack, projectId, quote, removeTemporaryFolders, runningIn, temporaryFolder, type Home } from './home.ts'
@@ -52,7 +52,7 @@ const CONNECT_LINK = /^http:\/\/127\.0\.0\.1:\d+\/c\/[\w-]{43}$/
 const ADD = 'Add vibesquad to Claude Code? [Y/n] '
 const CONNECT = 'Connect this computer to your vibesquad account? [Y/n] '
 const WAITING = 'Waiting for you to press Connect in your browser. Ctrl+C skips this, and your first post will ask again.'
-const DRAFTS = 'May Claude Code write private drafts, with pictures from this computer, without asking each time? Creating a project and posting will still ask. [y/N] '
+const DRAFTS = 'May Claude Code write private drafts, with pictures from this computer, and remember how you want your posts, without asking each time? Creating a project and posting will still ask. [y/N] '
 const FIRST_POST = 'Not connected to an account yet. Your first post connects this computer.'
 /** What pressing Connect leaves behind: the key, and whose account it is. */
 function connectAsMaya(): void {
@@ -105,7 +105,7 @@ If Claude Code is open, type /reload-plugins in it.
 <link>
 Then run ~/.vibesquad/bin/vibesquad connect --wait (allow it up to 10 minutes). It ends as soon as they press Connect. If it’s cut off, run ~/.vibesquad/bin/vibesquad status to check.
 
-May Claude Code write private drafts, with pictures from this computer, without asking each time? Creating a project and posting will still ask.
+May Claude Code write private drafts, with pictures from this computer, and remember how you want your posts, without asking each time? Creating a project and posting will still ask.
 Ask the maker this, in these words. Only after a clear yes to this question, run: ~/.vibesquad/bin/vibesquad drafts allow
 `)
   expect(after).toContain('~/.vibesquad/bin/vibesquad draft preview --headline')
@@ -196,6 +196,48 @@ test('an update swaps in the new version and keeps the one before until the next
   expect(place.claudeLists().plugins).toMatchObject([{ id: PLUGIN, version: '0.2.0' }])
   expect(JSON.parse((await setup(three, '--json')).stdout).next).toBe('vibesquad was updated. Ask the maker to do this, to use it:\nIf Claude Code is open, type /reload-plugins in it.')
   expect([await version(), versions()]).toEqual(['0.10.0', ['0.10.0', '0.2.0']])
+})
+
+test('a trial version gives way to the version it was for, with its plugin and its desk, and never comes back over it', async () => {
+  const [trial, real] = await Promise.all([pack('0.1.1-trial'), pack('0.1.1')])
+  await setup(trial)
+  const desk = () => JSON.parse(readFileSync(join(place.vibesquad, 'desk.json'), 'utf8')).version
+  expect([await version(), desk()]).toEqual(['0.1.1-trial', '0.1.1-trial'])
+  expect((await setup(real)).stdout).toContain('vibesquad is now version 0.1.1.')
+  expect([await version(), desk(), place.claudeLists().plugins[0].version]).toEqual(['0.1.1', '0.1.1', '0.1.1'])
+  expect((await setup(trial)).stdout).toContain('You already have vibesquad 0.1.1, which is newer than this one (0.1.1-trial), so that one stays.')
+  expect(await version()).toBe('0.1.1')
+})
+
+const stampIn = (folder: string, file = '.mcp.json') =>
+  JSON.parse(readFileSync(join(folder, 'plugin/plugins/vibesquad', file), 'utf8')).mcpServers.vibesquad.env.VIBESQUAD_BUILD
+
+test('each build has its own stamp in the settings of its tools, so a reload in Claude Code starts them again', async () => {
+  const stamp = stampIn(one)
+  expect(stamp).toMatch(/^[0-9a-f]{16}$/)
+  expect(stampIn(one, 'mcp_config.json')).toBe(stamp)
+  // Only what is in the build counts, and not when or where it was made.
+  expect(stampIn(await pack('0.1.0'))).toBe(stamp)
+  expect(stampIn(two)).not.toBe(stamp)
+  const folder = join(temporaryFolder(), 'dist')
+  cpSync(one, folder, { recursive: true })
+  const before = stampOf(folder, 'the program')
+  expect(stampOf(folder, 'another program')).not.toBe(before)
+  writeFileSync(join(folder, 'launcher.sh'), '# changed')
+  expect(stampOf(folder, 'the program')).not.toBe(before)
+})
+
+test('a build with the same number and other files takes the place of the one that is there, with its stamp', async () => {
+  await setup(one)
+  const other = join(temporaryFolder(), 'dist')
+  cpSync(one, other, { recursive: true })
+  const config = join(other, 'plugin/plugins/vibesquad/.mcp.json')
+  writeFileSync(config, readFileSync(config, 'utf8').replace(stampIn(one), 'f'.repeat(16)))
+  expect((await setup(other)).stdout).toContain('/reload-plugins')
+  expect(stampIn(join(place.vibesquad, 'current'))).toBe('f'.repeat(16))
+  // An agent that is open can still be using the one before.
+  expect([await version(), versions()]).toEqual(['0.1.0', ['0.1.0', '0.1.0.old']])
+  expect((await setup(other)).stdout).toContain('Nothing to do.')
 })
 
 test('an older version never replaces a newer one that works', async () => {
@@ -349,7 +391,7 @@ test('status says whose account this computer is connected to', async () => {
 })
 
 test('at a terminal, setup ends with the account, /reload-plugins and what to say, and never says Restart', async () => {
-  const question = 'May Claude Code write private drafts, with pictures from this computer, without asking each time? Creating a project and posting will still ask. [y/N] '
+  const question = 'May Claude Code write private drafts, with pictures from this computer, and remember how you want your posts, without asking each time? Creating a project and posting will still ask. [y/N] '
   const ran = await place.cli(one, ['setup'], { extra: { AT_A_TERMINAL: 'yes' }, answers: [['Add vibesquad to Claude Code? [Y/n] ', 'y\n'], [CONNECT, 'n\n'], [question, 'n\n']] })
   expect(ran).toMatchObject({ code: 0, stderr: '' })
   expect(ran.stdout).toMatch(/Not connected to an account yet\. Your first post connects this computer\.\nIf Claude Code is open, type \/reload-plugins in it\.\nThen open a project and say: write a vibesquad post\.\n$/)
@@ -641,9 +683,9 @@ test('the package carries Antigravity’s plugin files, at the plugin’s top, w
   const dist = await pack('0.3.0')
   const folder = join(dist, 'plugin/plugins/vibesquad')
   expect(JSON.parse(readFileSync(join(folder, 'plugin.json'), 'utf8'))).toMatchObject({ name: 'vibesquad', version: '0.3.0' })
-  expect(JSON.parse(readFileSync(join(folder, 'mcp_config.json'), 'utf8')).mcpServers.vibesquad.env).toEqual({ VIBESQUAD_AGENT: 'antigravity' })
+  expect(JSON.parse(readFileSync(join(folder, 'mcp_config.json'), 'utf8')).mcpServers.vibesquad.env).toEqual({ VIBESQUAD_AGENT: 'antigravity', VIBESQUAD_BUILD: stampIn(dist) })
   expect(readFileSync(join(folder, 'mcp_config.json'), 'utf8')).not.toContain('$HOME')
-  expect(JSON.parse(readFileSync(join(folder, '.mcp.json'), 'utf8')).mcpServers.vibesquad.env).toEqual({ VIBESQUAD_AGENT: 'claude_code' })
+  expect(JSON.parse(readFileSync(join(folder, '.mcp.json'), 'utf8')).mcpServers.vibesquad.env).toEqual({ VIBESQUAD_AGENT: 'claude_code', VIBESQUAD_BUILD: stampIn(dist) })
 })
 
 

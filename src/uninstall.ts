@@ -106,7 +106,7 @@ async function removeEverything(left: string[], from: AgentPlugin[], isIn: Agent
   await step(`The rules that let ${together(isIn)} write drafts without asking, in ${isIn.length > 1 ? 'their' : 'its'} settings.`, takeRulesOut)
   await step(`${show(homeFolder())}, because it couldn't be deleted.`, () => {
     // A helper that was stopped in the middle of its work can have left these.
-    for (const lock of [places.connectLock(), places.deskLock()]) dropIfGone(lock)
+    for (const lock of [places.connectLock(), places.deskLock(), places.voiceLock(), places.updateLock()]) dropIfGone(lock)
     return emptyHomeFolder()
   })
 }

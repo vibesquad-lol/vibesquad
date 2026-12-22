@@ -1,4 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises'
+import { agentsHere, type AgentId } from './agents.ts'
 import { isConnected } from './api.ts'
 import { openBrowser } from './browser.ts'
 import { accountName, newLink } from './connect.ts'
@@ -26,16 +27,19 @@ export function aboutAccount(): string {
   return name ? `Connected to ${name} on ${host}.` : `This computer is connected to your account on ${host}.`
 }
 
-const makeLink = async () => newLink(undefined, (await ensureDesk()).port)
+const isIn = () => agentsHere().filter(({ plugin }) => plugin === 'on' || plugin === 'off').map(({ agent }) => agent.id)
+const makeLink = async (agents: AgentId[]) =>
+  newLink(undefined, (await ensureDesk()).port, agents.map((id) => (id === 'claude' ? 'claude_code' : id)))
 
 /**
  * Asks a person at a terminal, opens the Connect page and waits for it. Anyone who can't be asked gets the link. What it says
- * while it waits it says itself. `next` is the line about the account for the end.
+ * while it waits it says itself. `next` is the line about the account for the end. `agents` are the ones vibesquad is in, when
+ * the caller knows.
  */
-export async function connectNow({ say, ask, wait, isPerson }: Talk): Promise<ConnectReply> {
+export async function connectNow({ say, ask, wait, isPerson }: Talk, agents?: AgentId[]): Promise<ConnectReply> {
   if (isConnected()) return { state: 'already', next: aboutAccount() }
   if (!ask) {
-    const link = await makeLink()
+    const link = await makeLink(agents ?? isIn())
     const next = isPerson ? `Open this link to connect: ${link}`
       : `Give the maker this link to connect this computer to their vibesquad account: ${link}\n` +
         `Then run ${show(places.launcher())} connect --wait (allow it up to 10 minutes). It ends as soon as they press Connect. ` +
@@ -47,7 +51,7 @@ export async function connectNow({ say, ask, wait, isPerson }: Talk): Promise<Co
   // A stop is a no here: what came before it is done. It leaves the line with the question open.
   if (yes === null) say('')
   if (!yes) return { state: 'declined', next: aboutAccount() }
-  const link = await makeLink()
+  const link = await makeLink(agents ?? isIn())
   if (!(await openBrowser(link))) say(`Open this link to connect: ${link}`)
   say('Waiting for you to press Connect in your browser. Ctrl+C skips this, and your first post will ask again.')
   const how = wait ? await wait(isConnected, WAIT) : 'late'

@@ -69,6 +69,9 @@ test('uninstall disconnects the computer, then removes the key, drafts, pictures
   saveKeyFile()
   const repos = [linkRepo(projectId('01')), linkRepo(projectId('02'))]
   writeFileSync(join(place.vibesquad, `projects/${projectId('01')}/draft.json`), '{}')
+  writeFileSync(join(place.vibesquad, 'voice.txt'), '- Short')
+  writeFileSync(join(place.vibesquad, 'voice.txt.new'), '')
+  symlinkSync('999999', join(place.vibesquad, 'voice.lock'))
   writeFileSync(join(place.vibesquad, `projects/${projectId('01')}/picture.webp`), 'picture')
   const { asked, port, close } = await server()
   saveKeyFile(`127.0.0.1_${port}`)

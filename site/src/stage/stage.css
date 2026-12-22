@@ -47,7 +47,7 @@
 
 /* The headline under pictures is the way into the post. It's drawn at its text's height (one line is 1.12em), and its
    tap area reaches up to 45px (44px, with room for rounding) without moving anything: up into the space over it, a
-   little into the board's tint, and down only to where Yay!'s tap area starts, 2px under it (.post-actions). Drawn
+   little into the board's tint, and 2px down. Right above Yay! it reaches down to where Yay!'s tap area starts. Drawn
    over the board, which paints above plain blocks. */
 .post-title > a {
   position: relative;
@@ -56,6 +56,10 @@
   padding: calc(45px - 1.12em - 2px) 0 2px;
   color: inherit;
   text-decoration: none;
+}
+.post-title:has(+ .post-actions) > a {
+  margin: calc(1.12em + 10px - 45px) 0 -10px;
+  padding: calc(45px - 1.12em - 10px) 0 10px;
 }
 .post-title > a:hover,
 .post-title > a:focus-visible {
@@ -220,30 +224,36 @@
   box-decoration-break: clone;
   box-shadow: inset 0 0 0 2px currentColor;
 }
-/* Close under the post: Yay!'s drawn part starts 8 to 10px below the board, or below the baseline of the last line of
-   words (whose line box already ends about 7px under it). */
+/* Yay!'s drawn part starts 13px below the board, or below the letters' tails in the last line of words (whose line box
+   ends about 3px under those). */
 .post-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin-top: 2px;
+  margin-top: 10px;
 }
 [data-post-stage] + .post-actions {
-  margin-top: 8px;
+  margin-top: 13px;
 }
-/* The buttons' 44px tap areas reach 5px past the row, which is as tall as the drawn Yay!. */
-.post-actions > button {
+/* The 44px tap areas of Yay!, Comment and Share reach 5px past the row, which is as tall as the drawn Yay!. */
+.post-actions > :is(button, a) {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
   min-height: 44px;
   margin: -5px 0;
   padding: 0;
   border: 0;
   background: transparent;
   font: inherit;
+  text-decoration: none;
   cursor: pointer;
 }
-/* Yay! is a 44px tap area drawn as a smaller pill: 🙌, then the words and the count, at the card's size. */
-.post-yay-face {
+/* Yay! and Comment are 44px tap areas drawn as smaller pills: 🙌 or a speech bubble, then the word and the count, at the
+   card's size. */
+.post-yay-face,
+.post-comment-face {
   display: inline-flex;
   align-items: center;
   gap: 0.3em;
@@ -258,10 +268,15 @@
   font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
   line-height: 1;
 }
-.post-yay:focus-visible {
+.post-comment-mark {
+  flex-shrink: 0;
+  width: 1.1em;
+  height: 1.1em;
+}
+:is(.post-yay, .post-comment):focus-visible {
   outline: none;
 }
-.post-yay:focus-visible > .post-yay-face {
+:is(.post-yay, .post-comment):focus-visible > span {
   outline: 2px solid currentColor;
   outline-offset: 2px;
 }
@@ -270,13 +285,48 @@
   padding: 0 10px;
 }
 /* Under a headline link, which has the space above: the extra tap area is all below the drawn part, in the card margin. */
-.post-title:has(> a) + .post-actions > button {
+.post-title:has(> a) + .post-actions > :is(button, a) {
   margin: 0 0 -10px;
   padding-bottom: 10px;
 }
 .post-actions > button.post-share:hover,
 .post-actions > button.post-share:focus-visible {
   text-decoration: underline;
+}
+/* In a feed, the newest comment under Yay! and Comment: two lines at most, then "…". It starts where their tap areas end,
+   and its own is at least 44px (45, with room for rounding): it reaches on under "See all", or into the space under the card. */
+.post-newest {
+  margin-top: 10px;
+}
+.post-latest {
+  display: block;
+  margin-bottom: calc(1.45em - 45px);
+  padding-bottom: calc(45px - 1.45em);
+  color: inherit;
+  text-decoration: none;
+}
+.post-latest-lines {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+/* Close under the comment. Its tap area starts where the comment ends, and reaches into the space under the card. */
+.post-see-all {
+  position: relative;
+  display: block;
+  box-sizing: border-box;
+  width: fit-content;
+  min-height: 44px;
+  margin-bottom: -14px;
+  padding-top: 6px;
+  text-decoration: none;
+}
+@media (hover: hover) {
+  .post-latest:hover .post-latest-words,
+  .post-see-all:hover {
+    text-decoration: underline;
+  }
 }
 [data-post-stage] {
   container-type: inline-size;

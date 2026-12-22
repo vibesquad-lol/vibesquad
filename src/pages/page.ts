@@ -1,4 +1,4 @@
-import { agentOf } from '@vibesquad/core'
+import { type Agent, agentOf } from '@vibesquad/core'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -55,14 +55,14 @@ ${refresh ? '<meta http-equiv="refresh" content="1">\n' : ''}<title>${title} · 
   }
 }
 
-/** White on pink, with the creature of the agent that asked, for a page that only has something to say. */
-export const pinkPage = ({ headline, text, more = '', refresh, agent }: {
-  headline: string; text?: string; more?: string; refresh?: boolean; agent?: string
+/** White on pink, with the creatures of the maker's agents when they are known, for a page that only has something to say. */
+export const pinkPage = ({ headline, text, more = '', refresh, agents }: {
+  headline: string; text?: string; more?: string; refresh?: boolean; agents: Agent[]
 }) => {
-  const { creature, name } = agentOf(agent)
+  const creatures = agents.map(agentOf).map(({ creature, name }) => `<img class="creature" alt="The ${creature} (${name})" src="${loadAssets().creatures[creature]}">`)
   return page({
     title: escape(headline), isPink: true, refresh,
-    main: `<h1>${escape(headline)}</h1>${text ? `\n<p class="lead">${escape(text)}</p>` : ''}${more}\n<img class="creature" alt="The ${creature} (${name})" src="${loadAssets().creatures[creature]}">`,
+    main: `<h1>${escape(headline)}</h1>${text ? `\n<p class="lead">${escape(text)}</p>` : ''}${more}${creatures.length ? `\n<div class="creatures">${creatures.join('')}</div>` : ''}`,
   })
 }
 
@@ -80,7 +80,8 @@ h1{margin:0;font:42px/45px ${font.heavy};letter-spacing:-.6px;text-wrap:balance}
 .lead a{display:inline-block;padding:8px 0;font-family:${font.bold};color:inherit}
 .pink{background:${color.pink};color:${color.white}}
 .pink h1{max-width:800px}
-.creature{display:block;height:190px;margin-top:36px}
+.creatures{display:flex;align-items:flex-end;gap:16px;margin-top:36px}
+.creature{display:block;height:190px;min-width:0;object-fit:contain}
 .button{display:inline-flex;align-items:center;min-height:${tap.min + 4}px;margin-top:24px;padding:0 20px;border-radius:10px;background:${color.yellow};color:${color.plum};font:18px ${font.bold};text-decoration:none}
 .button:hover,.button:focus-visible{text-decoration:underline}
 .button:focus-visible{outline:3px solid ${color.white};outline-offset:3px}

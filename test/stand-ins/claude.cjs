@@ -1,5 +1,5 @@
 // Keeps its lists in ~/.claude/plugins, and answers in the form that Claude Code 2.1.353 does.
-const { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } = require('node:fs')
+const { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } = require('node:fs')
 const { join, resolve } = require('node:path')
 const { args, record, setTo, stop } = require('RECORD')
 
@@ -17,7 +17,9 @@ const file = join(settings, 'lists.json')
 const lists = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { marketplaces: [], plugins: [] }
 const save = () => {
   mkdirSync(settings, { recursive: true })
-  writeFileSync(file, JSON.stringify(lists))
+  // In one step: a setup reads the lists while an uninstall changes them, and must never find half a file.
+  writeFileSync(`${file}.${process.pid}`, JSON.stringify(lists))
+  renameSync(`${file}.${process.pid}`, file)
 }
 const manifest = (path) => JSON.parse(readFileSync(path, 'utf8'))
 const pluginFolder = () => {

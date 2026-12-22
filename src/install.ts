@@ -82,14 +82,16 @@ export async function setup({ say, ask, wait, isPerson }: Talk, only?: AgentId):
       throw afterFailure(error, isNew, done.helper, ready)
     }
   })
-  // About the agents vibesquad was just added to. One that it was in already was asked then.
-  const asked = ready.filter((one) => found.find(({ agent }) => agent === one)?.plugin === 'missing' && !hasRules(one.id))
+  // About every agent this setup was asked to add, by name, unless all of them have the rules. On a first setup that is each
+  // one, also one that still had the plugin from before: vibesquad's folder can go without it, and nobody was asked since.
+  const justAdded = ready.filter((one) => which.isFirst || chosen.added.includes(one))
+  const asked = justAdded.every(({ id }) => hasRules(id)) ? [] : justAdded
   // `drafts allow` is for every agent vibesquad is in, and the maker is asked about these only.
   const inNow = found.filter(({ agent, plugin }) => ready.includes(agent) || plugin !== 'missing')
   const named = asked.length === 1 && inNow.length > 1 ? asked[0].id : undefined
   // Before the drafts question: drafting comes after connecting. vibesquad is set up by now, also when this doesn't work, and
   // then the first post connects.
-  const connecting = await connectNow({ say, ask, wait, isPerson }).catch((error): ConnectReply => {
+  const connecting = await connectNow({ say, ask, wait, isPerson }, inNow.map(({ agent }) => agent.id)).catch((error): ConnectReply => {
     const { detail, message } = explain(error)
     log('setup', `No link to connect: ${detail ?? message}`)
     return { state: 'skipped', next: aboutAccount() }
@@ -127,7 +129,12 @@ async function aboutDrafts({ say, ask, isPerson }: Talk, agents: AgentPlugin[], 
     return { askTheMaker: { question: words, next } }
   }
   say('')
-  if (!(await ask(words, false))) return {}
+  if (!(await ask(words, false))) {
+    // A no adds nothing, and takes nothing away from an agent that has the rules already.
+    const still = describeDrafts(ids).filter(({ drafts }) => drafts === 'allow').map(({ line }) => line)
+    if (still.length) say(`\n${still.join('\n')}`)
+    return {}
+  }
   // vibesquad is set up by now, also when this doesn't work.
   say(`\n${await allowDrafts(ids).catch((error) => explain(error).message)}`)
   return {}

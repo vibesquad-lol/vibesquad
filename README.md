@@ -15,10 +15,10 @@ It says what it will add and asks if that’s fine. Then load it in your agent: 
 ## What it puts on your computer
 
 - A small helper, in the folder `~/.vibesquad`. The part that prepares your pictures comes from npm.
-- A plugin in Claude Code, with the tools and a guide for writing posts. Claude Code notes it in its own settings.
-- With the plugin comes a tiny program that runs each time Claude Code finishes a turn, in every folder. In a project you didn’t add, it does nothing.
+- A plugin in Claude Code, Antigravity or both, with the tools and a guide for writing posts. Claude Code also notes it in its own settings.
+- With the plugin comes a tiny program that runs each time your agent finishes a turn, in every folder. In a project you didn’t add, it does nothing.
 - One line in the git settings of each project you add, if it uses git, so it knows which project that is.
-- Up to six more lines in Claude Code’s settings, only if you allow drafts without asking (see below).
+- Up to seven more lines in Claude Code’s settings, and six in Antigravity’s, only if you allow drafts without asking (see below).
 
 When there’s a draft to look at, the helper shows it on a page that only works on your own computer. It stops by itself after a while.
 
@@ -27,9 +27,11 @@ When there’s a draft to look at, the helper shows it on a page that only works
 All of this is in `~/.vibesquad`:
 
 - The projects you add: their name, description, link, and the folder they’re in.
-- Your drafts, with copies of the pictures in them, and notes that Claude Code saves for a later post.
-- How many times Claude Code finished a turn, and when it last suggested a post.
-- Which account this computer is connected to, which lines it added to Claude Code’s settings, and a log of what went wrong.
+- Your drafts, with copies of the pictures in them, the words of each project’s last ten posts, and notes that your agent saves for a later post.
+- How you want your posts, in `voice.txt`: what you told your agent about them, and the last 20 drafts you changed, before and after. Your agent reads it before it writes a draft, in every project. It gets the words from before your change only in the project they came from, and they aren’t kept when they have a key, an email address or another private address in them. Your agent can add up to 30 lines. You can read the file, write as much in it as you like, or delete it.
+- How many times your agent finished a turn, and when it last suggested a post.
+- The newest version of the helper, when it last looked for one, and which one it told you about.
+- Which account this computer is connected to, which lines it added to your agents’ settings, and a log of what went wrong.
 
 The key that connects this computer to your account is in your Mac’s keychain. On Linux, or if the keychain doesn’t take it, it’s in a file that only you can read.
 
@@ -37,34 +39,42 @@ The key that connects this computer to your account is in your Mac’s keychain.
 
 - **Before you connect this computer to your account:** your projects and drafts stay on it.
 - **When the page opens that asks you to connect:** it gets this computer’s name, so you can recognize it. That’s also so if you then choose “Not now”.
-- **Once you’re connected:** the draft you wanted to post goes to your own vibesquad account. From then on, each new draft and its pictures go there as soon as Claude Code writes them, before you have read them. Only you can see them there. A project you add goes there right away too, with its name, description and link, and keeps its address. Only you can see a project made this way, until you post about it or open it on vibesquad. Posting also opens the project to the people who can see the post, if they couldn’t see it yet. That’s why Claude Code checks those words with you first.
+- **Once you’re connected:** the draft you wanted to post goes to your own vibesquad account. From then on, each new draft and its pictures go there as soon as your agent writes them, before you have read them. Only you can see them there. A project you add goes there right away too, with its name, description and link, and keeps its address. Only you can see a project made this way, until you post about it or open it on vibesquad. Posting also opens the project to the people who can see the post, if they couldn’t see it yet. That’s why your agent checks those words with you first.
 
-A draft on your account that Claude Code wrote goes away seven days after its last change, if you didn’t post it or change it yourself.
+A draft on your account that your agent wrote goes away seven days after its last change, if you didn’t post it or change it yourself.
 
 Hidden data in a picture, like where a photo was taken, is taken out before it goes.
 
-Each request says which version of the helper this is. When Claude Code starts, the helper also asks your account for which of your projects it may suggest drafts.
+Each request says which version of the helper this is. When your agent starts, the helper also asks your account for which of your projects it may suggest drafts.
 
-The helper never sends your code, your conversations with Claude Code, the notes, or where your files are. But Claude Code writes the draft, so read it before you post it.
+The helper never sends your code, your conversations with your agent, the notes, `voice.txt`, or where your files are. But your agent writes the draft, so read it before you post it.
+
+## When there’s a new version
+
+While your agent is open, the helper asks npm at most once a day which version of `vibesquad.lol` is the newest. npm sees your internet address, as with anything you get from it. The question has nothing in it about you, your projects, or the version you have. From the answer the helper takes only the version number. If it can’t find out, it says nothing and tries again a day later.
+
+When there’s a new one, your agent mentions it once and offers to run the update. That’s at the end of a turn in a project you added, when the helper also has it check for something worth a post, even if there’s nothing. Nothing updates without your yes. `vibesquad status` says it too, for as long as you have an older one.
+
+After an update, type /reload-plugins in Claude Code. In its desktop app, start a new session instead, because there it doesn’t reconnect vibesquad’s tools. In Antigravity, quit it and start it again. Your agent can’t do that for you.
 
 ## Who can post
 
-Only you, in your own browser. Claude Code can write and change a draft, but it can’t post one. Until you post it, nobody else can see it.
+Only you, in your own browser. Your agent can write and change a draft, but it can’t post one. Until you post it, nobody else can see it.
 
 ## Change your mind
 
-Claude Code and Antigravity normally ask before they write a draft. You can let them write private drafts, with pictures from this computer, without asking each time. Once you’re connected, those go to your account before you have read them. They still ask before they create a project or open a draft for you to post.
+Claude Code and Antigravity normally ask before they write a draft. You can let them write private drafts, with pictures from this computer, and remember how you want your posts, without asking each time. Once you’re connected, those go to your account before you have read them. They still ask before they create a project or open a draft for you to post.
 
 | To do this | Run this |
 | --- | --- |
 | Let them write drafts without asking | `~/.vibesquad/bin/vibesquad drafts allow` |
 | Have them ask each time again | `~/.vibesquad/bin/vibesquad drafts ask` |
-| Update it | `npx vibesquad.lol` |
+| Update it | `npx vibesquad.lol@latest` |
 | See what is set up | `~/.vibesquad/bin/vibesquad status` |
 | Connect this computer to your vibesquad account | `~/.vibesquad/bin/vibesquad connect` |
 | Take it all off again | `~/.vibesquad/bin/vibesquad uninstall` |
 
-Taking it off also deletes the drafts on this computer, and disconnects it from your account. Your posts, projects and drafts on vibesquad stay, and everyone who can see them now still can. Drafts that Claude Code or Antigravity wrote still go away seven days after their last change. npm may keep its own copy of this package.
+Taking it off also deletes the drafts and `voice.txt` on this computer, and disconnects it from your account. Your posts, projects and drafts on vibesquad stay, and everyone who can see them now still can. Drafts that Claude Code or Antigravity wrote still go away seven days after their last change. npm may keep its own copy of this package.
 
 ## In Antigravity
 
@@ -72,7 +82,7 @@ Setting it up is the same: run `npx vibesquad.lol`. To add it to Antigravity onl
 
 - `agy plugin list` shows the plugin as `vibesquad`. If it’s turned off, `agy plugin enable vibesquad` turns it on.
 - If you ran `agy plugin import claude`, Antigravity has a copy of the Claude Code plugin, and its tools don’t start there. Run `npx vibesquad.lol` again to put the right one back.
-- `vibesquad drafts allow` adds five rules to `~/.gemini/antigravity-cli/settings.json`, one for each private tool, like `mcp(vibesquad_vibesquad/preview_draft)`. You can see them with `/permissions` in Antigravity. `vibesquad drafts ask` takes them out again, and leaves the rest of the file as it was.
+- `vibesquad drafts allow` adds six rules to `~/.gemini/antigravity-cli/settings.json`, one for each private tool, like `mcp(vibesquad_vibesquad/preview_draft)`. You can see them with `/permissions` in Antigravity. `vibesquad drafts ask` takes them out again, and leaves the rest of the file as it was.
 - `vibesquad uninstall` takes vibesquad out of Antigravity and Claude Code both, with everything else it added.
 
 ## License

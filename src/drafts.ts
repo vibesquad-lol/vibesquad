@@ -58,12 +58,37 @@ export type Draft = Words & {
     ready: boolean
   }
   makerChanged?: { before: Words; after: Words }
+  /** The maker's words that voice.ts learned last. */
+  learned?: Words
 }
 
 export function today(): string {
   const now = new Date()
   return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, '0')).join('-')
 }
+
+/** A post of this project, as it was when it was last read. `day` is its draft's. */
+type Posted = Words & { id: string; day: string }
+const postedFile = (project: string) => projectPath(project, 'posted.json')
+const POSTED_MAX = 10
+
+function readPosted(project: string): Posted[] {
+  const { posts } = readJson<{ posts: Posted[] }>(postedFile(project)) ?? {}
+  return (Array.isArray(posts) ? posts : [])
+    .filter((post) => [post?.id, post?.day, post?.headline, post?.body].every((text) => typeof text === 'string')).slice(-POSTED_MAX)
+}
+
+/** Keeps the words of the latest posts, so that no story is told twice. */
+export function rememberPosted({ id: project }: Pick<Project, 'id'>, { id, day, headline, body }: Draft): void {
+  const before = readPosted(project)
+  const known = before.find((post) => post.id === id)
+  if (known && sameWords(known, { headline, body })) return
+  const now = { id, day, headline, body }
+  writeJson(postedFile(project), { posts: (known ? before.map((post) => (post === known ? now : post)) : [...before, now]).slice(-POSTED_MAX) })
+}
+
+/** The newest first. */
+export const postedLately = ({ id }: Pick<Project, 'id'>) => readPosted(id).reverse().map(({ day, headline, body }) => ({ day, headline, body }))
 
 export const newDraft = (words: Words): Draft => ({
   id: randomUUID(), day: today(), agent: connectingAgent(), ...words, pictures: [], removed: [], tried: [],

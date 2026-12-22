@@ -5,7 +5,8 @@ import { accountName } from './connect.ts'
 import { installedVersion, kindOf } from './folder.ts'
 import { howToRemove, type Talk } from './install.ts'
 import { describeDrafts, draftsOf, type Drafts } from './permissions.ts'
-import { GET_IT, here, isNewer, places, Problem, show, versionIn } from './places.ts'
+import { GET_IT, here, isNewer, places, Problem, show, UPDATE_IT, versionIn } from './places.ts'
+import { newerVersion } from './update.ts'
 
 const inPlugin = [
   '.claude-plugin/plugin.json', '.mcp.json', 'hooks/hooks.json', 'plugin.json', 'mcp_config.json', 'hooks.json', 'skills/vibesquad-post/SKILL.md',
@@ -26,6 +27,8 @@ export async function checkSelf(): Promise<{ ok: true; version: string }> {
 export type StatusReply = {
   ok: boolean; version: string; agents: { id: AgentId; plugin: PluginState }[]; drafts: Drafts; connected: boolean; connectedTo: string | null
   next: string
+  /** The version that is out, when it's newer than this one. */
+  newer: string | null
 }
 
 /** What to do about the plugin in an agent, when it isn't on. */
@@ -48,6 +51,8 @@ export function status({ say }: Pick<Talk, 'say'>): StatusReply {
   const next = !isWhole ? `A part of it is missing. To put it back, run: ${GET_IT}`
     : listed.flatMap(({ agent, plugin }) => (plugin === 'on' ? [] : [PUT_RIGHT[plugin](agent)])).join('\n')
   say([isWhole && on.length ? `vibesquad ${version} is in ${together(on)}.` : `vibesquad ${version} is on this computer.`, next].filter(Boolean).join('\n'))
+  const newer = newerVersion()
+  if (newer) say(`Version ${newer} is out. To update, run: ${UPDATE_IT}`)
   const connectedTo = accountName()
   if (connected) say(connectedTo ? `Connected to ${connectedTo}.` : 'This computer is connected to your account.')
   else say(`Not connected to an account. To connect it, run: ${show(places.launcher())} connect`)
@@ -57,5 +62,5 @@ export function status({ say }: Pick<Talk, 'say'>): StatusReply {
   if (mine && isNewer(mine, version)) say(`This copy is version ${mine}. To use it, run: ${GET_IT}`)
   say(howToRemove())
   const agents = listed.map(({ agent, plugin }) => ({ id: agent.id, plugin }))
-  return { ok: isWhole && on.length === listed.length, version, agents, drafts: draftsOf(drafts), connected, connectedTo, next }
+  return { ok: isWhole && on.length === listed.length, version, agents, drafts: draftsOf(drafts), connected, connectedTo, next, newer }
 }

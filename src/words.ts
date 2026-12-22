@@ -1,11 +1,11 @@
-import { GET_IT, Problem } from './places.ts'
+import { AGENT_GETS_IT, Problem } from './places.ts'
 
 // What the tools say when something can't be done. An agent reads these and acts on them, so each says what to do next.
 const SAFE = 'The draft is safe on this computer.'
-const UPDATE = `run \`${GET_IT}\` and restart your agent`
+const UPDATE = `Ask the maker if they want to update it. Only after a clear yes, run \`${AGENT_GETS_IT}\`, and ask them to restart their agent.`
 const sentences = {
   // About this computer
-  not_set_up: `vibesquad isn't set up on this computer. Set it up with \`${GET_IT}\`.`,
+  not_set_up: `vibesquad isn't set up on this computer. The maker may have taken it off. Ask them if they want it, and only after a clear yes, run \`${AGENT_GETS_IT}\`.`,
   busy: 'Another agent is still working on this project’s draft. Try again in a minute.',
   no_desk: `The preview page couldn’t start on this computer. ${SAFE} Try again, and if it keeps happening, look in ~/.vibesquad/log.`,
   // About the request
@@ -34,6 +34,7 @@ const sentences = {
   bad_link: 'That link doesn’t work for a project. Use a public web address, like plantparole.com, or leave it out.',
   bad_slug: 'A project’s address is 1 to 60 lowercase letters or numbers, with single hyphens between words.',
   address_taken: 'Someone already has that project address. Ask the maker which of the ideas they like, then call this again with it as the address.',
+  voice_full: 'It wasn’t saved: there are 30 lines or more about how the maker wants their posts, and an agent can’t add another. They are under said. Ask the maker which one this can take the place of, and give that one as replaces.',
   // From the site
   not_connected: 'This computer isn’t connected to the maker’s account yet.',
   disconnected: `This computer isn’t connected to the maker’s account any more. ${SAFE} submit_draft (vibesquad submit) asks them to connect it again.`,
@@ -52,8 +53,8 @@ const sentences = {
   code_old: 'This link is old. Ask your agent to post it again.',
   code_used: 'This link is old. Ask your agent to post it again.',
   code_wrong: 'This link is old. Ask your agent to post it again.',
-  helper_too_old: `This vibesquad helper is too old for vibesquad.lol. ${SAFE} Ask the maker to ${UPDATE}.`,
-  not_understood: `vibesquad answered something that this helper doesn’t know. ${SAFE} It may help to update: ask the maker to ${UPDATE}.`,
+  helper_too_old: `This vibesquad helper is too old for vibesquad.lol. ${SAFE} ${UPDATE}`,
+  not_understood: `vibesquad answered something that this helper doesn’t know. ${SAFE} It may help to update. ${UPDATE}`,
   unsure: 'vibesquad couldn’t do that. Try again.',
 } as const
 export type Word = keyof typeof sentences

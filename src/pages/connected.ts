@@ -1,16 +1,17 @@
-import { GET_IT, places, show } from '../places.ts'
+import { places, show, UPDATE_IT } from '../places.ts'
+import type { Agent } from '@vibesquad/core'
 import type { Word } from '../words.ts'
 import { escape, pinkPage } from './page.ts'
 
 // `onlyConnects`: the link came from setup, with no project and no draft.
-export const workingPage = (agent?: string, onlyConnects = false) => pinkPage({ agent, refresh: true,
+export const workingPage = (agents: Agent[], onlyConnects = false) => pinkPage({ agents, refresh: true,
   ...(onlyConnects ? { headline: 'Connecting this computer to your vibesquad account…' }
     : { headline: 'Getting your draft ready.', text: 'This only takes a moment. Then you can look at it and post it.' }),
 })
 
 const SAFE = 'Your draft is safe on this computer.'
 const AGAIN = 'Ask your agent to post it again.'
-const UPDATE = `Run “${GET_IT}” in a terminal and restart your agent. Then ask your agent to post it again.`
+const UPDATE = `Run “${UPDATE_IT}” in a terminal and restart your agent. Then ask your agent to post it again.`
 type Why = [headline: string, text: string]
 
 /** These can pass, so their page has a button to try again. */
@@ -40,7 +41,7 @@ const final: Partial<Record<Word, Why>> = {
 }
 
 // For a link from setup, which only connects: the same reasons, without a draft.
-const UPDATE_ONLY = `Run “${GET_IT}” in a terminal.`
+const UPDATE_ONLY = `Run “${UPDATE_IT}” in a terminal.`
 const passingSetup: Partial<Record<Word, Why>> = {
   offline: ['vibesquad can’t be reached.', 'Check your internet, then try again.'],
   try_later: ['That didn’t work.', 'Something went wrong on vibesquad’s side. Wait a minute, then try again.'],
@@ -58,14 +59,14 @@ const finalSetup: Partial<Record<Word, Why>> = {
 
 export const canPass = (word?: Word) => !!word && word in passing
 
-export function failedPage(word: Word, tryAgain: string, agent?: string, onlyConnects = false) {
+export function failedPage(word: Word, tryAgain: string, agents: Agent[] = [], onlyConnects = false) {
   const button = `\n<p><a class="button" href="${escape(tryAgain)}">Try again</a></p>`
   if (onlyConnects) {
     const passes = passingSetup[word]
-    if (passes) return pinkPage({ agent, headline: passes[0], text: passes[1], more: button })
+    if (passes) return pinkPage({ agents, headline: passes[0], text: passes[1], more: button })
     const [headline, text] = finalSetup[word] ?? ['That didn’t work.', '']
-    return pinkPage({ agent, headline, text: `${text} To try again, run: ${show(places.launcher())} connect`.trim() })
+    return pinkPage({ agents, headline, text: `${text} To try again, run: ${show(places.launcher())} connect`.trim() })
   }
   const [headline, text] = passing[word] ?? final[word] ?? ['That didn’t work.', `${SAFE} ${AGAIN}`]
-  return pinkPage({ headline, text, more: canPass(word) ? button : '', agent })
+  return pinkPage({ headline, text, more: canPass(word) ? button : '', agents })
 }

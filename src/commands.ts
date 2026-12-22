@@ -1,5 +1,6 @@
 import type { Answer } from './answers.ts'
 import type { takeNotSent } from './drafts.ts'
+import { show } from './places.ts'
 import { commandOf, runTool, type Tool, tools } from './tools.ts'
 
 const names = ({ takes }: Tool) => Object.keys(takes).map((key) => key.replace('*', ''))
@@ -61,16 +62,17 @@ function readArguments(tool: Tool, words: string[]): Read {
 
 type Plain = Record<'headline' | 'body' | 'url' | 'version' | 'connectedTo', string> & {
   pictures: { mediaId: string; alt: string }[]; ideas: string[]; notSent: ReturnType<typeof takeNotSent>; notes: { text: string }[]
+  posted: { day: string; headline: string }[]; voice: { said: string[]; file: string }
 }
 /** For a person at a terminal. */
 export function plainly(answer: Answer): string {
-  const { connectedTo, ideas, notSent, notes } = answer as Partial<Plain>
+  const { connectedTo, ideas, notSent, notes, posted, voice } = answer as Partial<Plain>
   const draft = (answer.draft ?? answer) as Partial<Plain>
   const list = (title: string, lines: string[] = []) => lines.length > 0 && [title, ...lines.map((line) => `  ${line}`)].join('\n')
   return [
     answer.next, connectedTo && `Connected to ${connectedTo}`, draft.headline, draft.body,
     list('Pictures:', draft.pictures?.map(({ mediaId, alt }) => `${mediaId}  ${alt}`)), draft.url, draft.version && `Version ${draft.version}`,
     list('Other addresses:', ideas), notSent && ['Not sent:', notSent.headline, notSent.body, ...(notSent.pictures ?? []).map(({ file, alt }) => `  ${file}  ${alt}`)].filter(Boolean).join('\n'),
-    list('Notes:', notes?.map(({ text }) => text)),
+    voice && list(`How you want your posts, in ${show(voice.file)}:`, voice.said), list('Posted lately:', posted?.map(({ day, headline }) => `${day}  ${headline}`)), list('Notes:', notes?.map(({ text }) => text)),
   ].filter(Boolean).join('\n\n')
 }
