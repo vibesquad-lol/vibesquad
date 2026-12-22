@@ -34,7 +34,9 @@ test('a package without a license text stops the build', () => {
 test('the package has its own license next to its program, and says so', async () => {
   const folder = temporaryFolder()
   await buildPackage('0.1.0', folder)
-  expect(JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8'))).toMatchObject({ license: 'MIT', private: true })
+  expect(JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8'))).toMatchObject({ license: 'MIT' })
+  // Published: nothing marks it private any more.
+  expect(JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8'))).not.toHaveProperty('private')
   expect(readFileSync(join(folder, 'LICENSE'), 'utf8')).toMatch(/^MIT License\n\nCopyright \(c\) 2026 Fixie Labs LLC\n/)
   const readme = readFileSync(join(folder, 'README.md'), 'utf8')
   // What the last lines of the README send people to.

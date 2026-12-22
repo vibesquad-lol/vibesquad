@@ -56,7 +56,7 @@ test.each([
     if (full) expect(ran.code === 0 || ran.stderr.includes('disk is full'), about).toBe(true)
     else expect(ran.signal, about).toBe('SIGKILL')
     expect(await at.installed(['hook', 'Stop'], { input: '{}' }), about).toMatchObject({ code: 0, stdout: '', stderr: '' })
-    expect((await at.installed(['status', '--self'])).stdout, about).toMatch(/^VibeSquad 0\.[12]\.0 runs\.\n$/)
+    expect((await at.installed(['status', '--self'])).stdout, about).toMatch(/^vibesquad 0\.[12]\.0 runs\.\n$/)
     await setup(to, at)
     expect((await at.installed(['--version'])).stdout, about).toBe(`${version}\n`)
     expect(at.claudeLists().plugins, about).toMatchObject([{ version }])

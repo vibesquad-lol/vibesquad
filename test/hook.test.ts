@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import { POST } from '@vibesquad/core'
 import { tools } from '../src/tools.ts'
-import { git, listing, makeHome, pack, removeTemporaryFolders, type Home } from './home.ts'
+import { allFileTexts, git, HOOK_ANTIGRAVITY, hookLine, listing, makeHome, pack, removeTemporaryFolders, type Home } from './home.ts'
 
 vi.setConfig({ testTimeout: 60_000 })
 let dist: string
@@ -22,6 +22,10 @@ const hooks: { event: string; command: string; statusMessage: string; timeout: n
 beforeEach(async () => {
   place = makeHome()
   expect((await place.cli(dist, ['setup', '--yes'])).code).toBe(0)
+  // Setup started the desk for its Connect link. These are about what a hook does, and it never starts one.
+  const desk = join(place.vibesquad, 'desk.json')
+  process.kill(JSON.parse(readFileSync(desk, 'utf8')).pid, 'SIGKILL')
+  rmSync(desk)
   repo = realpathSync(place.home) + '/plants'
   git('init', '-q', '-b', 'main', repo)
   expect(await place.installed(['project', '--name', 'Plant Parole'], { cwd: repo })).toMatchObject({ code: 0, stderr: '' })
@@ -54,10 +58,10 @@ function push() {
   git('-C', repo, 'push', '-q', 'origin', 'main')
 }
 
-test('every hook has a readable name that says VibeSquad', () => {
+test('every hook has a readable name that says vibesquad', () => {
   expect(hooks.map(({ event }) => event)).toEqual(['Stop'])
   for (const { statusMessage, timeout } of hooks) {
-    expect(statusMessage).toBe('VibeSquad: looking for a good moment to share')
+    expect(statusMessage).toBe('vibesquad: looking for a good moment to share')
     expect(timeout).toBe(5)
   }
 })
@@ -71,9 +75,9 @@ test('after a push it asks the agent softly, once, in words that a person can re
   expect(ran).toMatchObject({ code: 0, stderr: '' })
   expect(JSON.parse(ran.stdout)).toEqual({ hookSpecificOutput: {
     hookEventName: 'Stop',
-    additionalContext: 'VibeSquad: this may be a good moment to share something. The maker added this project to VibeSquad to get drafts for their friends. ' +
+    additionalContext: 'vibesquad: this may be a good moment to share something. The maker added this project to vibesquad to get drafts for their friends. ' +
       'If today had something a friend would enjoy, write or update the draft with the vibesquad-post skill. A draft is private, on this computer ' +
-      'or in the maker’s own VibeSquad account, and only the maker can post it. If there’s nothing, say so in one line and stop.',
+      'or in the maker’s own vibesquad account, and only the maker can post it. If there’s nothing, say so in one line and stop.',
   } })
   expect(await stop()).toMatchObject(silence)
   const { turns, askedAt, ...rest } = JSON.parse(readFileSync(moments(), 'utf8'))
@@ -108,7 +112,7 @@ test('never asks on a turn that a hook caused, while other agents are still work
   expect(await stop()).toMatchObject(silence)
   change({ mode: 'ask', gone: undefined })
   // Claude Code says which folder in two places.
-  expect((await stop(input(), { CLAUDE_PROJECT_DIR: undefined })).stdout).toContain('VibeSquad: this may be')
+  expect((await stop(input(), { CLAUDE_PROJECT_DIR: undefined })).stdout).toContain('vibesquad: this may be')
 })
 
 test('a folder that is not a project is never recorded', async () => {
@@ -210,12 +214,89 @@ test('the plugin starts the tools with the helper’s launcher, in the project�
   expect(ran.stdout).toContain('Plant Parole')
 })
 
+test('Antigravity’s hook line prints {} and exits 0 when ~/.vibesquad is gone, and with no PATH at all', async () => {
+  rmSync(place.vibesquad, { recursive: true })
+  for (const extra of [{}, { PATH: '' }]) {
+    expect(await place.run('/bin/sh', ['-c', HOOK_ANTIGRAVITY], { input: '{}', extra })).toMatchObject({ code: 0, stdout: '{}\n' })
+  }
+})
+
+test('the MCP server in Antigravity’s config starts from a home with spaces and quotes in its name', async () => {
+  const { mcpServers } = JSON.parse(read('mcp_config.json'))
+  expect(Object.keys(mcpServers)).toEqual(['vibesquad'])
+  const { command, args, env } = mcpServers.vibesquad
+  expect(place.home).toMatch(/'.* .*"/)
+  const initialize = { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'a test', version: '1' } } }
+  // Antigravity starts it in the plugin's own folder.
+  const ran = await place.run(command, args, { input: `${JSON.stringify(initialize)}\n`, extra: env, cwd: pluginFile() })
+  expect(JSON.parse(ran.stdout.split('\n')[0]).result.serverInfo).toMatchObject({ name: 'vibesquad' })
+})
+
+// Antigravity's input, as it was on 2026-12-20.
+const agyInput = (more: object = {}) => ({
+  artifactDirectoryPath: '/nowhere', continuationActive: false, conversationId: 'c1', cwd: repo, error: '', executionNum: 0, fullyIdle: true,
+  hookEventName: 'Stop', lastUserInput: 'Secret plans', modelName: 'gemini-4-carbon-low', rootConversationId: 'c1',
+  terminationReason: 'NO_TOOL_CALL', transcriptPath: '/nowhere/transcript.jsonl', workspacePaths: [repo], ...more,
+})
+/** Git keeps whole seconds, so a push in the second the project was made wouldn't count. */
+const pushLater = () => {
+  change({ since: Date.now() - 60_000 })
+  push()
+}
+/** Runs the line from Antigravity's hooks.json, as Antigravity does: in the plugin's folder, here the home. */
+const agyStop = (given: object | string = agyInput()) => place.run('/bin/sh', ['-c', HOOK_ANTIGRAVITY], {
+  input: typeof given === 'string' ? given : JSON.stringify(given), cwd: place.home,
+})
+
+test('Antigravity: a push, then the end of the turn, asks once, in Antigravity’s words', async () => {
+  pushLater()
+  const ran = await agyStop()
+  expect(ran).toMatchObject({ code: 0, stderr: '' })
+  expect(JSON.parse(ran.stdout)).toEqual({ decision: 'continue', reason: expect.stringContaining('vibesquad-post skill') })
+  expect(JSON.parse((await agyStop()).stdout)).toEqual({})
+})
+
+test.each([{ continuationActive: true }, { fullyIdle: false }, { terminationReason: 'USER_CANCELED' }, { terminationReason: 'ERROR' }, { cwd: 'relative', workspacePaths: [] }])(
+  'Antigravity: %o never asks, and still answers {}', async (more) => {
+    pushLater()
+    expect(JSON.parse((await agyStop(agyInput(more))).stdout)).toEqual({})
+  },
+)
+
+test('Antigravity: the folder comes from workspacePaths when cwd is missing', async () => {
+  pushLater()
+  expect(JSON.parse((await agyStop(agyInput({ cwd: undefined }))).stdout).decision).toBe('continue')
+})
+
+test('Antigravity: a folder that is not a project, or vibesquad turned off there, still answers {}', async () => {
+  pushLater()
+  const other = join(place.home, 'secret work')
+  mkdirSync(other)
+  expect(JSON.parse((await agyStop(agyInput({ cwd: other, workspacePaths: [other] }))).stdout)).toEqual({})
+  change({ mode: 'off' })
+  expect(JSON.parse((await agyStop()).stdout)).toEqual({})
+})
+
+test('Antigravity: nothing from lastUserInput or transcriptPath is written anywhere in ~/.vibesquad', async () => {
+  pushLater()
+  await agyStop()
+  const texts = allFileTexts(place.vibesquad)
+  expect(texts.length).toBeGreaterThan(3)
+  for (const text of texts) expect(text).not.toMatch(/Secret plans|transcript\.jsonl/)
+})
+
+test('Claude Code’s own hook line, given Antigravity’s input (after agy plugin import claude), answers as Antigravity expects', async () => {
+  pushLater()
+  const { stdout } = await place.run('/bin/sh', ['-c', hookLine], { input: JSON.stringify(agyInput()), cwd: place.home })
+  expect(JSON.parse(stdout).decision).toBe('continue')
+})
+
 const skill = read('skills/vibesquad-post/SKILL.md')
 const frontmatter = Object.fromEntries(/^---\n([^]*?)\n---\n/.exec(skill)![1].split('\n').map((line) => line.split(/: (.*)/).slice(0, 2)))
 
 test('the skill may use the tools for the private draft, and what others can see is always asked', () => {
   expect(frontmatter.name).toBe('vibesquad-post')
-  expect(frontmatter.description).toContain('VibeSquad')
+  expect(frontmatter.description).toContain('vibesquad')
   expect(frontmatter.description.length).toBeLessThanOrEqual(1024)
   const asked = ['setup_project', 'submit_draft']
   expect(frontmatter['allowed-tools'].split(', ').sort()).toEqual(
@@ -259,6 +340,16 @@ test('no word says that friends see a project before there is a post about it', 
     expect(text).toMatch(/post(ing)?[^.]* opens the project to [^.]*couldn’t see it yet/i)
     expect(text).not.toMatch(/address[^.]* for good/)
   }
+})
+
+test('the skill says “post it” opens the draft one press from posted, and that the maker presses Post it', () => {
+  for (const line of [
+    '> Say “post it” and it opens on vibesquad, one press from posted. Or tell me what to change.',
+    '- Otherwise: “It’s open on vibesquad. Press Post it when you like it.”',
+    '- `waiting_for_post`: it’s open in their browser, one press of Post it from going up.',
+  ]) expect(skill.split('\n').map((one) => one.trim())).toContain(line)
+  expect(skill).not.toContain('Say “post it”, or tell me what to change.')
+  expect(skill).not.toContain('Post it there when you like it.')
 })
 
 test('the skill says one thing about a picture that is not there', () => {

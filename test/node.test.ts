@@ -54,7 +54,7 @@ test('with no usable Node, setup says which version it needs and what it found',
   const launcher = join(dist, 'launcher.sh')
   const running = fakeNode(join(place.root, 'old/node'), '18.19.0')
   try {
-    expect(() => lastingNode(running, launcher)).toThrow('VibeSquad needs Node 22 or newer. This computer has 18.19.0. Get the newest from https://nodejs.org')
+    expect(() => lastingNode(running, launcher)).toThrow('vibesquad needs Node 22 or newer. This computer has 18.19.0. Get the newest from https://nodejs.org')
     fakeNode(join(place.home, '.nvm/versions/node/v20.9.0/bin/node'), '20.9.0')
     expect(() => lastingNode(running, launcher)).toThrow('This computer has 18.19.0 and 20.9.0.')
     expect(() => lastingNode(join(place.root, 'gone'), launcher)).toThrow('This computer has 20.9.0.')

@@ -12,7 +12,7 @@ export function lastingNode(running = process.execPath, launcher = join(here(), 
   const found = stdout.split('\n').filter(Boolean)
   const list = new Intl.ListFormat('en').format(found)
   throw new Problem(
-    `VibeSquad needs Node 22 or newer. ${found.length ? `This computer has ${list}.` : 'This computer has none that it can use.'} ` +
+    `vibesquad needs Node 22 or newer. ${found.length ? `This computer has ${list}.` : 'This computer has none that it can use.'} ` +
       'Get the newest from https://nodejs.org, then run this again.',
     ['Node 22 or newer'],
   )

@@ -5,6 +5,8 @@ const { args, record, setTo, stop } = require('RECORD')
 
 record('claude')
 if (setTo('claude-broken')) stop('claude: command not found', 127)
+// Started to talk to, and closed at once.
+if (!args.length) process.exit(0)
 if (args[0] === '--version') {
   console.log('2.1.353 (Claude Code)')
   process.exit(0)

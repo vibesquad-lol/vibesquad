@@ -1,8 +1,7 @@
 {
   "name": "vibesquad.lol",
   "version": "0.1.0",
-  "private": true,
-  "description": "Puts VibeSquad into Claude Code, so friends can see what you build.",
+  "description": "Puts vibesquad into Claude Code and Antigravity, so friends can see what you build.",
   "homepage": "https://vibesquad.lol",
   "repository": {
     "type": "git",

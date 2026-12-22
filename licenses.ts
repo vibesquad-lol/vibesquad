@@ -33,5 +33,5 @@ export function notices(files: string[]): string {
   }
   if (missing.size) throw new Error(`No license text for ${[...missing].join(', ')}. Put it in licenses/<name>.txt, beside licenses.ts.`)
   const parts = [...found].sort(([a], [b]) => (a < b ? -1 : 1)).map(([name, text]) => `${name}\n\n${text}`)
-  return `VibeSquad's program has code from these packages in it. The pictures in assets/ are VibeSquad's own: see assets/NOTICE.\n\n${parts.join(`\n\n${'-'.repeat(80)}\n\n`)}\n`
+  return `vibesquad's program has code from these packages in it. The pictures in assets/ are vibesquad's own: see assets/NOTICE.\n\n${parts.join(`\n\n${'-'.repeat(80)}\n\n`)}\n`
 }

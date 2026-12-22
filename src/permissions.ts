@@ -5,6 +5,7 @@ import {
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
+import { agent, AGENTS, agentsHere, together, whereItIs, type AgentId, type AgentPlugin } from './agents.ts'
 import { readJson, writeJson } from './files.ts'
 import { homeState, installedVersion, kindOf } from './folder.ts'
 import { addToList, takeFromList } from './json-text.ts'
@@ -13,19 +14,68 @@ import { log } from './log.ts'
 import { GET_IT, places, Problem, show } from './places.ts'
 import { tools } from './tools.ts'
 
-// Whether Claude Code may write private drafts without asking each time. That is up to the maker, and it is kept in their
-// own Claude Code settings, so nothing there changes but the rules below.
+// Whether an agent may write private drafts without asking each time. That is up to the maker, and it is kept in their
+// own settings of that agent, so nothing there changes but the rules below.
+
+/** An agent's rules, and how it reads the maker's own. */
+type RuleSet = {
+  agent: AgentId
+  settingsFile(): string
+  rules: string[]
+  /** Also one that a version before or after this one added. */
+  isOurs(rule: string): boolean
+  /** If a rule in `ask` or `deny` is about this one of ours. */
+  covers(rule: string, ours: string): boolean
+  /** If a rule in `allow` makes this one of ours spare. */
+  allows(rule: string, ours: string): boolean
+  /** The rule for one of our tools, also one that isn't in `rules`. */
+  tool(name: string): string
+}
+
+const PRIVATE = tools.filter(({ isPrivate }) => isPrivate).map(({ name }) => name)
 
 const SKILL = 'Skill(vibesquad:vibesquad-post)'
 const TOOL = 'mcp__plugin_vibesquad_vibesquad__'
-export const RULES = [SKILL, ...tools.filter(({ isPrivate }) => isPrivate).map(({ name }) => TOOL + name)]
-/** Also one that a version before or after this one added. */
-const isOurs = (rule: unknown): rule is string => typeof rule === 'string' && (rule === SKILL || rule.startsWith(TOOL))
+const MCP = 'mcp(vibesquad_vibesquad/'
+/** Antigravity's rules that are about all of our tools. */
+const AGY_WIDE = ['mcp(*)', `${MCP}*)`]
+const agyRule = (rule: string, ours: string) => rule === ours || AGY_WIDE.includes(rule)
 
-export const QUESTION = 'May Claude Code write private drafts, with pictures from this computer, without asking each time? Creating a project and posting will still ask.'
-export const draftsCommand = (which: 'allow' | 'ask') => `${show(places.launcher())} drafts ${which}`
+export const RULE_SETS: Record<AgentId, RuleSet> = {
+  claude: {
+    agent: 'claude',
+    settingsFile: () => join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'settings.json'),
+    rules: [SKILL, ...PRIVATE.map((name) => TOOL + name)],
+    isOurs: (rule) => rule === SKILL || rule.startsWith(TOOL),
+    covers: claudeCovers,
+    allows: claudeAllows,
+    tool: (name) => TOOL + name,
+  },
+  antigravity: {
+    agent: 'antigravity',
+    settingsFile: () => join(homedir(), '.gemini/antigravity-cli/settings.json'),
+    rules: PRIVATE.map((name) => `${MCP}${name})`),
+    isOurs: (rule) => rule.startsWith(MCP),
+    covers: agyRule,
+    allows: agyRule,
+    tool: (name) => `${MCP}${name})`,
+  },
+}
 
-const settingsFile = () => join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'settings.json')
+/** Claude Code's settings can be moved, and Antigravity's can't. */
+const ruleSetOf = (path: string) => (path === RULE_SETS.antigravity.settingsFile() ? RULE_SETS.antigravity : RULE_SETS.claude)
+const nameOf = (rules: RuleSet) => agent(rules.agent).name
+
+export const question = (agents: AgentPlugin[]) =>
+  `May ${together(agents)} write private drafts, with pictures from this computer, without asking each time? Creating a project and posting will still ask.`
+/** With `only`, for that one agent. */
+export const draftsCommand = (which: 'allow' | 'ask', only?: AgentId) => `${show(places.launcher())} drafts ${which}${only ? ` ${only}` : ''}`
+
+/** The agents vibesquad is in. When no agent answers, all of them, to say what their settings say. */
+function agentsItIsIn(): AgentId[] {
+  const found = agentsHere()
+  return (found.length ? whereItIs(found).map(({ agent }) => agent) : AGENTS).map(({ id }) => id)
+}
 
 /** What was added to one settings file. `made` is how much of permissions.allow wasn't there before, and `isNew` that the file wasn't. */
 type Added = { path: string; rules: string[]; made: number; isNew: boolean }
@@ -33,14 +83,16 @@ type Added = { path: string; rules: string[]; made: number; isNew: boolean }
 function allAdded(): Added[] {
   const files = homeState() === 'ours' ? readJson<{ files: Added[] }>(places.allowed())?.files : undefined
   return (Array.isArray(files) ? files : []).filter((one) => typeof one?.path === 'string' && isAbsolute(one.path) && Array.isArray(one.rules))
-    .map(({ path, rules, made, isNew }) => ({ path, rules: rules.filter(isOurs), made: [1, 2].includes(made) ? made : 0, isNew: isNew === true }))
+    .map(({ path, rules, made, isNew }) => ({
+      path, rules: rules.filter((rule) => typeof rule === 'string' && ruleSetOf(path).isOurs(rule)), made: [1, 2].includes(made) ? made : 0, isNew: isNew === true,
+    }))
 }
 function writeAdded(files: Added[]): void {
   if (files.length) writeJson(places.allowed(), { files })
   else rmSync(places.allowed(), { force: true })
 }
 
-const problem = (path: string, what: string) => new Problem(`${show(path)} ${what}, so VibeSquad left it as it was.`)
+const problem = (path: string, what: string) => new Problem(`${show(path)} ${what}, so vibesquad left it as it was.`)
 const isFull = (error: unknown) => ['ENOSPC', 'EDQUOT'].includes((error as NodeJS.ErrnoException).code ?? '')
 const cantChange = (path: string) => problem(path, 'can’t be changed')
 
@@ -73,7 +125,7 @@ function read(path: string): Settings {
   const permissions = isObject(settings) ? (Object.hasOwn(settings, 'permissions') ? settings.permissions : {}) : undefined
   const allow = isObject(permissions) && Object.hasOwn(permissions, 'allow') ? permissions.allow : []
   if (!isObject(permissions) || !Array.isArray(allow) || !allow.every((rule) => typeof rule === 'string') || !Buffer.from(text).equals(bytes)) {
-    throw problem(path, 'has something else in it than VibeSquad expects')
+    throw problem(path, 'has something else in it than vibesquad expects')
   }
   return { real, text, permissions }
 }
@@ -141,8 +193,9 @@ const listIn = ({ permissions }: Settings, name: 'allow' | 'ask' | 'deny'): stri
   const list = permissions[name]
   return (Array.isArray(list) ? list : []).filter((rule): rule is string => typeof rule === 'string')
 }
-/** The maker's own rules that Claude Code looks at before `allow`. */
-const winning = (settings: Settings, name: 'ask' | 'deny') => listIn(settings, name).filter((rule) => RULES.some((ours) => covers(rule, ours)))
+/** The maker's own rules that the agent looks at before `allow`. */
+const winning = (set: RuleSet, settings: Settings, name: 'ask' | 'deny') =>
+  listIn(settings, name).filter((rule) => set.rules.some((ours) => set.covers(rule, ours)))
 
 const nameAndRest = (rule: string): [string, string | undefined] => {
   const [, tool = '', what] = /^([^(]*)(?:\((.*)\))?$/.exec(rule) ?? []
@@ -156,64 +209,72 @@ function matchesSkill(what: string, name: string): boolean {
   return matches(what, name) || name === start || name.startsWith(`${start}:`)
 }
 
-/** If a rule in `ask` or `deny` is about this one of ours. */
-function covers(rule: string, ours: string): boolean {
+function claudeCovers(rule: string, ours: string): boolean {
   const [tool, what] = nameAndRest(rule)
   // Claude Code skips a rule for these tools with something between brackets.
   if (ours !== SKILL) return what === undefined && tool !== '' && (matches(tool, ours) || ours.startsWith(`${tool}__`))
   return matches(tool, 'Skill') && ['vibesquad:vibesquad-post', 'vibesquad-post'].some((name) => matchesSkill((what ?? '*').replace(/^skill:/, ''), name))
 }
 
-/** If a rule in `allow` makes this one of ours spare. Claude Code takes fewer wide rules there. */
-function allows(rule: string, ours: string): boolean {
+/** Claude Code takes fewer wide rules in `allow` than in `ask` and `deny`. */
+function claudeAllows(rule: string, ours: string): boolean {
   if (rule === ours) return true
   const [tool, what] = nameAndRest(rule)
   if (ours === SKILL) return tool === 'Skill' && matchesSkill(what ?? '*', 'vibesquad:vibesquad-post')
   return what === undefined && (tool === TOOL.slice(0, -2) || (tool.startsWith(TOOL) && matches(tool, ours)))
 }
-const allowed = (rules: string[], ours: string) => rules.some((rule) => allows(rule, ours))
-const missingFrom = (rules: string[]) => RULES.filter((ours) => !allowed(rules, ours))
+const allowed = (set: RuleSet, rules: string[], ours: string) => rules.some((rule) => set.allows(rule, ours))
+const missingFrom = (set: RuleSet, rules: string[]) => set.rules.filter((ours) => !allowed(set, rules, ours))
 
-/** What VibeSquad added to this file that is still there. */
+/** What vibesquad added to this file that is still there. */
 function addedTo(path: string, settings: Settings): string[] {
   const rules = allAdded().find((one) => one.path === path)?.rules ?? []
   return rules.filter((rule) => listIn(settings, 'allow').includes(rule))
 }
 
-const askFirst = (asks: string[]) => `Claude Code will keep asking first, because of a rule of your own in permissions.ask: ${asks.join(', ')}`
-const wontUse = (denies: string[]) => `Claude Code won’t use all of VibeSquad, because of a rule of your own in permissions.deny: ${denies.join(', ')}`
+const askFirst = (name: string, asks: string[]) => `${name} will keep asking first, because of a rule of your own in permissions.ask: ${asks.join(', ')}`
+const wontUse = (name: string, denies: string[]) =>
+  `${name} won’t use all of vibesquad, because of a rule of your own in permissions.deny: ${denies.join(', ')}`
 
-/** `blocked` is when the maker's own settings keep Claude Code from a part of it. */
+/** `blocked` is when the maker's own settings keep the agent from a part of it. */
 export type Drafts = 'allow' | 'ask' | 'blocked'
 
-/** What Claude Code does now, as far as the maker's own settings say, and how to change that when our command can. */
-export function describeDrafts(): { drafts: Drafts; line: string } {
-  const asks = { drafts: 'ask', line: `Claude Code asks before it writes a draft. To change that: ${draftsCommand('allow')}` } as const
-  const path = settingsFile()
+/** What each agent does now, as far as the maker's own settings say, and how to change that when our command can. */
+export const describeDrafts = (agents: AgentId[] = agentsItIsIn()) => agents.map((id) => describeOne(RULE_SETS[id]))
+
+/** One word for all of them: the one that asks or holds back the most. */
+export const draftsOf = (all: { drafts: Drafts }[]): Drafts =>
+  (['blocked', 'ask'] as const).find((drafts) => all.some((one) => one.drafts === drafts)) ?? (all.length ? 'allow' : 'ask')
+
+function describeOne(set: RuleSet): { drafts: Drafts; line: string } {
+  const name = nameOf(set)
+  const asks = { drafts: 'ask', line: `${name} asks before it writes a draft. To change that: ${draftsCommand('allow')}` } as const
+  const path = set.settingsFile()
   let settings: Settings
   try {
     settings = read(path)
   } catch {
-    // Claude Code doesn't use a file that it can't read either.
+    // The agent doesn't use a file that it can't read either.
     return asks
   }
-  const [own, denied] = [winning(settings, 'ask'), winning(settings, 'deny')]
-  if (denied.length) return { drafts: 'blocked', line: wontUse(denied) }
-  if (own.length) return { drafts: 'ask', line: askFirst(own) }
+  const [own, denied] = [winning(set, settings, 'ask'), winning(set, settings, 'deny')]
+  if (denied.length) return { drafts: 'blocked', line: wontUse(name, denied) }
+  if (own.length) return { drafts: 'ask', line: askFirst(name, own) }
   const rules = listIn(settings, 'allow')
-  if (missingFrom(rules).length) return asks
+  if (missingFrom(set, rules).length) return asks
   const ours = addedTo(path, settings)
   const without = [...rules]
   for (const rule of ours) without.splice(without.lastIndexOf(rule), 1)
-  if (!missingFrom(without).length) {
-    return { drafts: 'allow', line: `Claude Code may write private drafts without asking, because of rules of your own in ${show(path)}.` }
+  if (!missingFrom(set, without).length) {
+    return { drafts: 'allow', line: `${name} may write private drafts without asking, because of rules of your own in ${show(path)}.` }
   }
-  return { drafts: 'allow', line: `Claude Code may write private drafts without asking. To change that: ${draftsCommand('ask')}` }
+  return { drafts: 'allow', line: `${name} may write private drafts without asking. To change that: ${draftsCommand('ask')}` }
 }
 
-export function hasRules(): boolean {
+export function hasRules(id: AgentId): boolean {
+  const set = RULE_SETS[id]
   try {
-    return !missingFrom(listIn(read(settingsFile()), 'allow')).length
+    return !missingFrom(set, listIn(read(set.settingsFile()), 'allow')).length
   } catch {
     return false
   }
@@ -221,16 +282,17 @@ export function hasRules(): boolean {
 
 const OTHERS = { setup_project: 'creating a project', submit_draft: 'posting' }
 /** What still asks, also when the maker has wider rules than ours. */
-function aboutTheRest(settings: Settings): string {
-  const free = Object.entries(OTHERS).filter(([name]) => allowed(listIn(settings, 'allow'), TOOL + name) && !listIn(settings, 'ask').some((rule) => covers(rule, TOOL + name)))
+function aboutTheRest(set: RuleSet, settings: Settings): string {
+  const free = Object.entries(OTHERS).filter(([name]) =>
+    allowed(set, listIn(settings, 'allow'), set.tool(name)) && !listIn(settings, 'ask').some((rule) => set.covers(rule, set.tool(name))))
   if (!free.length) return 'Creating a project and posting still ask.'
-  const why = listIn(settings, 'allow').filter((rule) => free.some(([name]) => allows(rule, TOOL + name)))
+  const why = listIn(settings, 'allow').filter((rule) => free.some(([name]) => set.allows(rule, set.tool(name))))
   return `It doesn’t ask before ${free.map(([, words]) => words).join(' and ')} either, because of a rule of your own: ${why.join(', ')}`
 }
 
 async function alone<T>(work: () => T): Promise<T> {
   const check = () => {
-    if (!installedVersion()) throw new Problem(`VibeSquad isn't set up on this computer. To set it up, run: ${GET_IT}`)
+    if (!installedVersion()) throw new Problem(`vibesquad isn't set up on this computer. To set it up, run: ${GET_IT}`)
   }
   check()
   return holding(places.lock(), () => {
@@ -239,21 +301,53 @@ async function alone<T>(work: () => T): Promise<T> {
   })
 }
 
-/** Call it only after the maker said yes to QUESTION. Returns what to tell them. */
-export const allowDrafts = (): Promise<string> => alone(() => {
-  const path = settingsFile()
+/**
+ * Call it only after the maker said yes to `question` for these agents, or to `drafts allow`, which is for every agent
+ * vibesquad is in. Returns what to tell them.
+ */
+export const allowDrafts = (agents?: AgentId[]): Promise<string> => alone(() => {
+  // Rules go only in an agent that is on this computer.
+  const ids = agents ?? whereItIs(agentsHere()).map(({ agent }) => agent.id)
+  if (!ids.length) throw new Problem('vibesquad couldn’t find Claude Code or Antigravity on this computer, so nothing was changed.')
+  const lines: string[] = []
+  const failed: unknown[] = []
+  let canUndo = false
+  for (const id of ids) {
+    try {
+      const { said, added } = allowIn(RULE_SETS[id])
+      lines.push(...said)
+      canUndo ||= added
+    } catch (error) {
+      // A disk that is full stops it all.
+      if (!(error instanceof Problem)) throw error
+      lines.push(error.message)
+      failed.push(error)
+    }
+  }
+  if (canUndo) lines.push(`To undo it: ${draftsCommand('ask')}`)
+  if (failed.length === 1 && ids.length === 1) throw failed[0]
+  if (failed.length) throw new Problem(lines.join('\n'))
+  return lines.join('\n')
+})
+
+/** `added` when there are rules of ours in its file now. */
+function allowIn(set: RuleSet): { said: string[]; added: boolean } {
+  const path = set.settingsFile()
   const settings = read(path)
   const { allow = [] } = settings.permissions
-  const missing = missingFrom(allow)
+  const missing = missingFrom(set, allow)
   if (missing.length) addRules(path, settings, allow, missing)
-  const [asks, denies] = [winning(settings, 'ask'), winning(settings, 'deny')]
-  const but = [...(asks.length ? [askFirst(asks)] : []), ...(denies.length ? [wontUse(denies)] : [])]
-  return [
-    `${missing.length ? 'The rules for that are' : 'The rules for that were already'} in ${show(path)}.`,
-    ...(but.length ? but : [`Claude Code may write private drafts without asking now. ${aboutTheRest(settings)}`]),
-    ...(missing.length || addedTo(path, settings).length ? [`To undo it: ${draftsCommand('ask')}`] : []),
-  ].join('\n')
-})
+  const name = nameOf(set)
+  const [asks, denies] = [winning(set, settings, 'ask'), winning(set, settings, 'deny')]
+  const but = [...(asks.length ? [askFirst(name, asks)] : []), ...(denies.length ? [wontUse(name, denies)] : [])]
+  return {
+    said: [
+      `${missing.length ? 'The rules for that are' : 'The rules for that were already'} in ${show(path)}.`,
+      ...(but.length ? but : [`${name} may write private drafts without asking now. ${aboutTheRest(set, settings)}`]),
+    ],
+    added: missing.length > 0 || addedTo(path, settings).length > 0,
+  }
+}
 
 function addRules(path: string, settings: Settings, allow: string[], missing: string[]): void {
   const added = addToList(settings.text ?? '{}\n', ['permissions', 'allow'], missing)
@@ -273,11 +367,11 @@ function addRules(path: string, settings: Settings, allow: string[], missing: st
   }
 }
 
-/** Takes out the rules that VibeSquad added. Returns what to tell the maker. */
+/** Takes out the rules that vibesquad added. Returns what to tell the maker. */
 export async function askEachTime(): Promise<string> {
   const left = await alone(takeRulesOut)
   if (left.length) throw new Problem(left.join('\n'))
-  return describeDrafts().line
+  return describeDrafts().map(({ line }) => line).join('\n')
 }
 
 /** Returns a line for each file where that didn't work. Call it while nothing else can change our folder. */
@@ -300,7 +394,7 @@ export function takeRulesOut(): string[] {
     } catch (error) {
       stay.push(added)
       const why = error instanceof Problem ? error.message : cantChange(path).message
-      left.push(`${why} To let Claude Code ask again, take these out of permissions.allow there: ${rules.join(', ')}`)
+      left.push(`${why} To let ${nameOf(ruleSetOf(path))} ask again, take these out of permissions.allow there: ${rules.join(', ')}`)
     }
   }
   try {

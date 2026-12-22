@@ -18,25 +18,171 @@
   margin: 6px 0 0;
   white-space: pre-wrap;
 }
-.post-byline,
-.post-error {
+/* A headline with nothing under it sits close to Yay!. */
+.post-title:has(+ .post-actions) {
+  margin-bottom: 0;
+}
+.post-error,
+.post-said {
   margin: 6px 0 0;
 }
 .post-error:empty {
   margin: 0;
 }
 
-.post-card > [data-post-stage] + :is(.post-title, .post-body, .post-byline) {
+.post-card > [data-post-stage] + :is(.post-title, .post-body) {
   margin-top: 12px;
 }
 
-.post-byline a {
+/* The words under the board: four lines, then "more" when they go on. A click on them opens the post. */
+.post-body-clamped {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+}
+.post-more-line {
+  margin: 0;
+}
+
+/* The headline under pictures is the way into the post. It's drawn at its text's height (one line is 1.12em), and its
+   tap area reaches up to 45px (44px, with room for rounding) without moving anything: up into the space over it, a
+   little into the board's tint, and down only to where Yay!'s tap area starts, 2px under it (.post-actions). Drawn
+   over the board, which paints above plain blocks. */
+.post-title > a {
+  position: relative;
+  display: block;
+  margin: calc(1.12em + 2px - 45px) 0 -2px;
+  padding: calc(45px - 1.12em - 2px) 0 2px;
+  color: inherit;
+  text-decoration: none;
+}
+.post-title > a:hover,
+.post-title > a:focus-visible {
+  text-decoration: underline;
+}
+/* The words board is the way into a words post. */
+.post-board-link {
+  display: block;
+  width: 88%;
+  color: inherit;
+  text-decoration: none;
+}
+.post-board-link > .words-board {
+  width: 100%;
+}
+.post-board-link:focus-visible > .words-board {
+  outline: 3px solid currentColor;
+  outline-offset: 4px;
+}
+
+/*
+ * Who made it, with what, and when; then where it is and who can see it. Quieter than the post. The face stands beside
+ * both lines, centred on them.
+ */
+.post-byline-block {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 2px;
+  margin-bottom: 10px;
+}
+.post-byline-block > .byline-face {
+  grid-row: 1 / 3;
+}
+.post-byline {
+  margin: 0;
+}
+/* Line 1 is always one line: only the name gives way, cut with "…"; the time never wraps. */
+.post-byline-who {
+  display: flex;
+  /* All of line 1 is the same size, so centring keeps one baseline (the cut name has none of its own). */
+  align-items: center;
+  gap: 0.28em;
+  min-width: 0;
+}
+.post-byline-line {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 0.28em;
+  min-width: 0;
+  margin: 0;
+  white-space: nowrap;
+}
+.post-byline .post-byline-name {
+  display: flex;
+  min-width: 0;
+}
+.post-byline-cut {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.post-byline-keep {
+  flex-shrink: 0;
+}
+/* "· Add friend": the name's size, on its baseline, in the same run of words. */
+.post-byline-friend {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.28em;
+  margin: 0;
+  white-space: nowrap;
+}
+.post-byline-friend button {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.post-byline-friend .safety-quiet {
+  font-size: inherit;
+}
+.post-byline-who > .safety-more {
+  flex-shrink: 0;
+  align-self: center;
+  /* ⋯ keeps its 44px to tap, but the line is no taller than its words. */
+  margin-block: -10px;
+  /* Its dots sit nearer the card's right edge; 8px of its tap area is in the page's margin, as far as its menu may go. */
+  margin-right: -8px;
+  margin-left: auto;
+}
+/* Line 2 wraps only between its pieces; each "·" goes with the piece after it, and the project is cut to one line. */
+.post-byline-piece {
+  white-space: nowrap;
+}
+.post-byline-project {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.28em;
+  max-width: 100%;
+  vertical-align: bottom;
+}
+.byline-face {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+}
+
+.post-byline a,
+.post-byline-friend button,
+.post-more {
   position: relative;
   display: inline-block;
   max-width: 100%;
   text-decoration: none;
 }
-.post-byline a::after {
+.post-byline a::after,
+.post-byline-friend button::after,
+.post-more::after {
   content: '';
   position: absolute;
   inset: 50% 0 auto;
@@ -44,55 +190,120 @@
   transform: translateY(-50%);
 }
 .post-byline a:hover,
-.post-byline a:focus {
+.post-byline a:focus,
+.post-byline-friend button:hover,
+.post-byline-friend button:focus-visible,
+.post-more:hover,
+.post-more:focus {
   text-decoration: underline;
 }
+/* The time and the words open the post, and look as they did: no underline, a ring when the keyboard is on them. */
+.post-byline a.post-time,
+.post-body-link {
+  color: inherit;
+  text-decoration: none;
+}
+/* The words under the board: the padding covers the gaps between lines too (an inline's padding is pressable but moves
+   nothing), so a click anywhere on them opens the post. */
+.post-body-link {
+  padding-block: 4px;
+}
+.post-byline a.post-time:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+/* Inside the clamped words, which clip what's outside them: a ring drawn inside each line of the link. */
+.post-body-link:focus-visible {
+  outline: none;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+/* Close under the post: Yay!'s drawn part starts 8 to 10px below the board, or below the baseline of the last line of
+   words (whose line box already ends about 7px under it). */
 .post-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
-  margin-top: 14px;
+  margin-top: 2px;
 }
+[data-post-stage] + .post-actions {
+  margin-top: 8px;
+}
+/* The buttons' 44px tap areas reach 5px past the row, which is as tall as the drawn Yay!. */
 .post-actions > button {
-  min-height: 46px;
-  padding: 0 18px;
-  border: 2px solid;
-  border-radius: 10px;
+  min-height: 44px;
+  margin: -5px 0;
+  padding: 0;
+  border: 0;
   background: transparent;
   font: inherit;
   cursor: pointer;
 }
-.post-actions .post-mute {
-  display: grid;
-  place-items: center;
-  align-self: center;
-  width: 44px;
-  height: 44px;
-  min-height: 44px;
-  margin-left: auto;
-  padding: 0;
-  border: 0;
+/* Yay! is a 44px tap area drawn as a smaller pill: 🙌, then the words and the count, at the card's size. */
+.post-yay-face {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  box-sizing: border-box;
+  min-height: 34px;
+  padding: 0 12px 0 10px;
+  border: 1.5px solid;
+  border-radius: 17px;
+  white-space: nowrap;
+}
+.post-yay-mark {
+  font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
+  line-height: 1;
+}
+.post-yay:focus-visible {
+  outline: none;
+}
+.post-yay:focus-visible > .post-yay-face {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+/* Share, on a post's own page, is a quiet text button beside Yay! (design rule 8). */
+.post-actions > button.post-share {
+  padding: 0 10px;
+}
+/* Under a headline link, which has the space above: the extra tap area is all below the drawn part, in the card margin. */
+.post-title:has(> a) + .post-actions > button {
+  margin: 0 0 -10px;
+  padding-bottom: 10px;
+}
+.post-actions > button.post-share:hover,
+.post-actions > button.post-share:focus-visible {
+  text-decoration: underline;
 }
 [data-post-stage] {
   container-type: inline-size;
   border-radius: 14px;
   overflow: hidden;
 }
+/* The bottom padding is tint for the crew's feet, which hang below the board. */
 [data-board-slot] {
   align-items: center;
   justify-content: flex-end;
   min-height: 47cqw;
-  padding: 3.5cqw 0 0;
+  padding: 3.5cqw 0 11cqw;
+}
+[data-board-kind="pictures"] {
+  padding-bottom: 14.5cqw;
 }
 [data-board-slot="carousel"] {
-  min-height: calc(45.455cqw + 56px);
+  min-height: calc(59.955cqw + 56px);
   padding-top: 56px;
 }
 .picture-board {
+  position: relative;
   max-width: 88%;
   transform: rotate(-1.4deg);
 }
-.picture-board img {
+.picture-board > img,
+.picture-open > img {
   display: block;
   width: 100%;
   height: 100%;
@@ -112,13 +323,14 @@
 }
 .picture-fallback {
   box-sizing: border-box;
+  position: relative;
   display: grid;
   align-content: center;
   justify-items: center;
   gap: 8px;
   width: 88%;
   min-height: 40cqw;
-  padding: 2.5cqw 4cqw 6.5cqw;
+  padding: 2.5cqw 4cqw 9cqw;
   border: 2px solid currentColor;
   text-align: center;
 }
@@ -135,11 +347,13 @@
 }
 .words-board {
   box-sizing: border-box;
+  position: relative;
   display: grid;
   align-items: center;
   width: 88%;
   min-height: 40cqw;
-  padding: 2.5cqw 4cqw 6.5cqw;
+  /* The words stay above the crew, which reaches 8cqw up into the board, and 4cqw more when it jumps. */
+  padding: 2.5cqw 4cqw 12.5cqw;
   border: 2px solid;
 }
 .words-board-tilt {
@@ -154,17 +368,26 @@
   text-wrap: balance;
   font-weight: normal;
 }
+/* The crew stands small on the board's bottom-right corner: the lower half hangs below its edge. */
 .crew {
-  box-sizing: border-box;
+  position: absolute;
+  right: -2cqw;
+  bottom: -8cqw;
   z-index: 1;
   pointer-events: none;
   display: flex;
   align-items: end;
-  justify-content: center;
-  gap: 1cqw;
-  height: 28.2cqw;
-  margin-top: -4cqw;
-  padding-bottom: 3.8cqw;
+  gap: 0.5cqw;
+  height: 16cqw;
+}
+/* On a picture only the hands and heads (the top quarter) cross its bottom edge, so the crew hides little of the work. */
+:is(.picture-board, .picture-fallback) > .crew {
+  bottom: -12cqw;
+}
+/* Beside a narrow picture (a phone screenshot) the crew stands on the tint, off its bottom-right corner. */
+.picture-board-beside > .crew {
+  right: auto;
+  left: calc(100% + 1cqw);
 }
 .crew-member {
   height: 100%;
@@ -184,6 +407,22 @@
   from { transform: rotate(-2deg); }
   to { transform: rotate(2deg) translateY(-2%); }
 }
+
+/* A picture on a card opens it full screen. */
+.picture-open {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+.picture-open:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 4px;
+}
+
 @media (max-width: 640px) {
   .post-title { font-size: 25px; }
   [data-post-stage] { border-radius: 12px; }
@@ -200,6 +439,111 @@
   [data-stage-preview] { padding: 18px 16px 60px; }
 }
 
-.post-actions .safety-more {
-  align-self: center;
+/* A post's pictures, full screen, on the ink at 92%. The page behind doesn't scroll. */
+html:has(.picture-viewer[open]) {
+  overflow: hidden;
+}
+.picture-viewer {
+  box-sizing: border-box;
+  position: fixed;
+  inset: 0;
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  flex-direction: column;
+  color: var(--viewer-white);
+  background: color-mix(in srgb, var(--viewer-ink) 92%, transparent);
+  overscroll-behavior: contain;
+  animation: picture-viewer-in 150ms ease-out;
+  transition: opacity 150ms ease-in;
+}
+.picture-viewer[open] {
+  display: flex;
+}
+.picture-viewer::backdrop {
+  background: transparent;
+}
+.picture-viewer[data-closing] {
+  opacity: 0;
+}
+@keyframes picture-viewer-in {
+  from { opacity: 0; }
+}
+.picture-viewer-top {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 64px;
+  padding: 0 8px;
+}
+.picture-viewer-top p {
+  margin: 0;
+  font-size: 17px;
+}
+.picture-viewer-close {
+  position: absolute;
+  top: 9px;
+  right: 8px;
+}
+.picture-viewer-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  margin: 0 8px 8px;
+  container-type: size;
+  display: grid;
+  place-items: center;
+  touch-action: none;
+  user-select: none;
+}
+.picture-viewer-loading {
+  margin: 0;
+  font-size: 17px;
+}
+.picture-viewer-stage img {
+  display: block;
+  height: auto;
+  max-width: none;
+}
+.picture-viewer .picture-arrow {
+  position: absolute;
+  top: 50%;
+  width: 44px;
+  height: 44px;
+  margin-top: -22px;
+  border-radius: 10px;
+  color: var(--viewer-ink);
+  background: var(--viewer-white);
+}
+.picture-viewer-previous {
+  left: 0;
+}
+.picture-viewer-next {
+  right: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .picture-viewer {
+    animation: none;
+    transition: none;
+  }
+}
+/* On a post's page, under Yay!: who said it. */
+.post-yay-from {
+  margin: 10px 0 0;
+}
+/* A post its agent sent by itself: a small lightning bolt after the time, about a lowercase letter's size. */
+.post-byline-auto {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  margin-left: 0.25em;
+}
+.post-byline-auto svg {
+  width: 0.6em;
+  height: 0.8em;
 }

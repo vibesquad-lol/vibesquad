@@ -1,14 +1,15 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { AGENTS, agentsHere, together, whereItIs, type AgentId, type AgentPlugin } from './agents.ts'
 import { disconnect } from './api.ts'
-import { claudeWorks, isInClaude, removePlugin } from './claude.ts'
+import { claudeCode, hasOurCopy, isInClaude } from './claude.ts'
 import { stopDesk } from './desk.ts'
 import { hasUnsent } from './drafts.ts'
 import { emptyHomeFolder, homeState, kindOf, listOurs, removeHomeFolder } from './folder.ts'
 import { git, hasOwnSettings, SETTING } from './git.ts'
 import type { Talk } from './install.ts'
 import { deleteKeyFiles, emptyKeychain, hasAnyKey, type KeyOptions } from './keys.ts'
-import { oneAtATime } from './lock.ts'
+import { dropIfGone, oneAtATime } from './lock.ts'
 import { log } from './log.ts'
 import { takeRulesOut } from './permissions.ts'
 import { homeFolder, places, show, siteAddress } from './places.ts'
@@ -19,24 +20,32 @@ export type UninstallReply = { ok: boolean; left: string[] }
 export async function uninstall({ say, ask }: Talk, keyOptions: KeyOptions = {}): Promise<UninstallReply | null> {
   const home = homeFolder()
   const isTheirs = homeState(home) === 'not ours'
-  if (nothingIsHere(keyOptions)) {
+  const here = agentsHere()
+  const works = here.map(({ agent }) => agent)
+  // An agent that isn't on this computer has nothing to take out. A Claude Code that doesn't answer and has a copy of
+  // ours has, and its own step says that it didn't answer.
+  const from = AGENTS.filter((one) => works.includes(one) || (one === claudeCode && hasOurCopy()))
+  // The agents vibesquad is in, for the words. When none answers and nothing of ours is found, both, since it can be in either.
+  const found = AGENTS.filter((one) => whereItIs(here).some(({ agent }) => agent === one) || (from.includes(one) && !works.includes(one)))
+  const isIn = found.length ? found : AGENTS
+  if (nothingIsHere(here, keyOptions)) {
     removeHomeFolder()
-    say(`VibeSquad isn't on this computer.${isTheirs ? ` What is at ${show(home)} is something else, so it was left alone.` : ''}`)
+    say(`vibesquad isn't on this computer.${isTheirs ? ` What is at ${show(home)} is something else, so it was left alone.` : ''}`)
     return { ok: true, left: [] }
   }
   if (ask) {
-    say('This takes the VibeSquad plugin out of Claude Code, deletes the helper and everything it saved here, and\ndisconnects this computer from your account.\n\nYour posts, projects and drafts on VibeSquad stay, and everyone who can see them now still can.\nDrafts that Claude Code wrote still go seven days after their last change.\n')
+    say(`This takes the vibesquad plugin out of ${together(isIn)}, deletes the helper and everything it saved here, and\ndisconnects this computer from your account.\n\nYour posts, projects and drafts on vibesquad stay, and everyone who can see them now still can.\nDrafts that your agent wrote still go seven days after their last change.\n`)
     const drafts = unsentDrafts()
     if (drafts === 1) say('You have 1 draft that was never sent, or not all of it. It will be gone.\n')
     if (drafts > 1) say(`You have ${drafts} drafts that were never sent, or not all of them. They will be gone.\n`)
-    if (!(await ask('Take VibeSquad off this computer?', false))) return null
+    if (!(await ask('Take vibesquad off this computer?', false))) return null
   }
 
   const left: string[] = []
   let started = false
   const work = async () => {
     started = true
-    await removeEverything(left, keyOptions)
+    await removeEverything(left, from, isIn, keyOptions)
   }
   if (isTheirs) {
     await work()
@@ -53,28 +62,30 @@ export async function uninstall({ say, ask }: Talk, keyOptions: KeyOptions = {})
     // It was looked at while nothing else could work in it, so what is there now is either empty or new.
     const isNew = kindOf(places.lock()) !== 'nothing' || homeState(home) === 'ours'
     if (!left.length && isNew) {
-      say('VibeSquad was taken off this computer, and is being set up again in another window.')
+      say('vibesquad was taken off this computer, and is being set up again in another window.')
       return { ok: true, left }
     }
     if (!left.length && kindOf(home) === 'folder') left.push(`${show(home)}, which is empty. To remove it, run: rmdir ${show(home)}`)
   }
-  if (left.length) say(`Most of VibeSquad is gone. This is left:\n\n${left.join('\n\n')}`)
-  else say('VibeSquad is off this computer. Restart Claude Code to finish.')
+  if (left.length) say(`Most of vibesquad is gone. This is left:\n\n${left.join('\n\n')}`)
+  else say(['vibesquad is off this computer.', ...found.map(({ reload }) => reload)].join('\n'))
   return { ok: !left.length, left }
 }
 
-function nothingIsHere(keyOptions: KeyOptions): boolean {
+function nothingIsHere(here: ReturnType<typeof agentsHere>, keyOptions: KeyOptions): boolean {
   const state = homeState()
   if (state === 'ours' || (state === 'empty' && kindOf(places.lock()) !== 'nothing')) return false
+  // Claude Code can also have only our marketplace entry left.
+  const isInIt = ({ agent, plugin }: (typeof here)[number]) => (agent === claudeCode ? isInClaude() : plugin !== 'missing')
   try {
-    return !hasAnyKey(keyOptions) && (!claudeWorks() || !isInClaude())
+    return !hasAnyKey(keyOptions) && !here.some(isInIt)
   } catch {
     return false
   }
 }
 
 /** Does every step, also when one before it failed. Adds a line to `left` for each thing that is still there. */
-async function removeEverything(left: string[], keyOptions: KeyOptions): Promise<void> {
+async function removeEverything(left: string[], from: AgentPlugin[], isIn: AgentPlugin[], keyOptions: KeyOptions): Promise<void> {
   const step = async (whenItFails: string, work: () => string[] | void | Promise<string[] | void>) => {
     try {
       left.push(...(await work() ?? []))
@@ -84,16 +95,26 @@ async function removeEverything(left: string[], keyOptions: KeyOptions): Promise
     }
   }
   // First, so it can't save a key or a draft while the rest goes.
-  await step('A small VibeSquad program may still be running. It stops by itself within a day.', stopDesk)
+  await step('A small vibesquad program may still be running. It stops by itself within a day.', stopDesk)
   await step(`This computer on your account. To disconnect it, go to Settings: ${siteAddress()}/settings`, () => disconnect(keyOptions))
   await step('The key in your keychain. To remove it, open Keychain Access, search for vibesquad.lol, and delete it.', () => emptyKeychain(keyOptions))
   await step(`The key in ${show(places.keys())}, because it couldn't be deleted.`, deleteKeyFiles)
   for (const project of projects()) {
     await step(`The setting vibesquad.project in ${show(project.folder)}.`, () => forgetProject(project))
   }
-  await step('The plugin in Claude Code. To remove it, run: claude plugin marketplace remove vibesquad', removePlugin)
-  await step('The rules that let Claude Code write drafts without asking, in its settings.', takeRulesOut)
-  await step(`${show(homeFolder())}, because it couldn't be deleted.`, emptyHomeFolder)
+  for (const agent of from) await step(WHEN_REMOVE_FAILS[agent.id], () => agent.remove())
+  await step(`The rules that let ${together(isIn)} write drafts without asking, in ${isIn.length > 1 ? 'their' : 'its'} settings.`, takeRulesOut)
+  await step(`${show(homeFolder())}, because it couldn't be deleted.`, () => {
+    // A helper that was stopped in the middle of its work can have left these.
+    for (const lock of [places.connectLock(), places.deskLock()]) dropIfGone(lock)
+    return emptyHomeFolder()
+  })
+}
+
+/** Each agent's own words for its plugin when taking it out went wrong. */
+const WHEN_REMOVE_FAILS: Record<AgentId, string> = {
+  claude: 'The plugin in Claude Code. To remove it, run: claude plugin marketplace remove vibesquad',
+  antigravity: 'The plugin in Antigravity. To remove it, run: agy plugin uninstall vibesquad',
 }
 
 type Project = { id: string; folder: string }

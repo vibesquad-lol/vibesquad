@@ -12,6 +12,7 @@ const fonts = './node_modules/@expo-google-fonts/bricolage-grotesque'
 export const assets = {
   './site/src/stage/stage.css': 'stage.css',
   './site/assets/crew/crab.webp': 'crab.webp',
+  './site/assets/crew/apple.webp': 'apple.webp',
   './docs/brand/logo/mark-white.svg': 'mark.svg',
   './docs/brand/logo/app-icon.svg': 'icon.svg',
   [`${fonts}/500Medium/BricolageGrotesque_500Medium.ttf`]: 'medium.ttf',
@@ -46,8 +47,11 @@ export async function build(out = join(helper, 'dist'), version?: string): Promi
   copyFileSync(join(helper, 'LICENSE'), join(out, 'LICENSE'))
   cpSync(join(helper, 'plugin'), join(out, 'plugin'), { recursive: true })
   for (const [from, to] of Object.entries(assets)) cpSync(new URL(from, import.meta.url), join(out, 'assets', to), { recursive: true })
-  const manifest = join(out, 'plugin/plugins/vibesquad/.claude-plugin/plugin.json')
-  write(manifest, { ...read(manifest), version: version ?? current })
+  // Claude Code's and Antigravity's.
+  for (const name of ['.claude-plugin/plugin.json', 'plugin.json']) {
+    const manifest = join(out, 'plugin/plugins/vibesquad', name)
+    write(manifest, { ...read(manifest), version: version ?? current })
+  }
 }
 
 /** The whole package as another version, in a folder of its own, for trying an update without changing a file here. */

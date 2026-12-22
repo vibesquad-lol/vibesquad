@@ -10,7 +10,7 @@ const MINUTE = 60_000
 
 /**
  * Lets one setup or uninstall work at a time. The lock is a link that names the process, because making a link is one
- * step: it can't be left half written. `work` is told whether the folder was VibeSquad's already. When `work` has emptied
+ * step: it can't be left half written. `work` is told whether the folder was vibesquad's already. When `work` has emptied
  * the folder, the lock is the last thing in it, so nothing else can start before that.
  */
 export async function oneAtATime<T>(say: (line: string) => void, work: (isNew: boolean) => T | Promise<T>): Promise<T> {
@@ -23,11 +23,11 @@ export async function oneAtATime<T>(say: (line: string) => void, work: (isNew: b
       if (take(lock, String(process.pid), tries)) break
       if (Date.now() > giveUpAt) {
         throw new Problem(
-          'VibeSquad is still being set up or removed in another window, so nothing was changed here. When that is done, run ' +
+          'vibesquad is still being set up or removed in another window, so nothing was changed here. When that is done, run ' +
             `this again. If there is no other window, run this first: rm ${show(lock)}`,
         )
       }
-      if (tries === 0) say('VibeSquad is already being set up or removed in another window. Waiting for that to finish.')
+      if (tries === 0) say('vibesquad is already being set up or removed in another window. Waiting for that to finish.')
       await sleep(100)
     }
     return await work(mark(made))
@@ -58,7 +58,13 @@ export async function holding<T>(lock: string, work: () => T | Promise<T>, patie
   }
 }
 
-/** Returns true when the folder wasn't VibeSquad's yet. */
+/** Takes away a lock whose owner ended without letting go of it, so it isn't left behind when the folder is emptied. */
+export function dropIfGone(lock: string): void {
+  const owner = ownerOf(lock)
+  if (owner !== null && isGone(lock, parseInt(owner, 10), true)) clear(lock, owner)
+}
+
+/** Returns true when the folder wasn't vibesquad's yet. */
 function mark(made: boolean): boolean {
   try {
     return markHomeFolder()
@@ -72,7 +78,7 @@ function mark(made: boolean): boolean {
 /** The owner's name starts with its process number. */
 function take(lock: string, me: string, tries: number): boolean {
   if (!['nothing', 'link'].includes(kindOf(lock))) {
-    throw new Problem(`There is something at ${show(lock)} that VibeSquad didn't put there. Move it, then run this again.`)
+    throw new Problem(`There is something at ${show(lock)} that vibesquad didn't put there. Move it, then run this again.`)
   }
   const owner = ownerOf(lock)
   if (owner !== null && isGone(lock, parseInt(owner, 10), tries % 20 === 0)) clear(lock, owner)

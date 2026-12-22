@@ -1,10 +1,16 @@
 export const theme = {
-  color: { pink: '#e0207a', yellow: '#ffc61a', plum: '#3f0a63', ink: '#14110f', white: '#fff' },
+  // Danger (6.6 to 1 on white) is only for destructive menu items, destructive quiet buttons, and the action of a
+  // destructive confirmation.
+  color: { pink: '#e0207a', yellow: '#ffc61a', plum: '#3f0a63', ink: '#14110f', white: '#fff', danger: '#b3261e' },
   font: {
     medium: 'BricolageGrotesque_500Medium',
     bold: 'BricolageGrotesque_700Bold',
     heavy: 'BricolageGrotesque_800ExtraBold',
+    /** A command to type, in the computer's own fixed-width letters, as terminals and docs show them. */
+    code: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
   },
+  /** Behind a command or a sentence to copy: a pale plum. */
+  wash: '#f5eff9',
   // The buttons for signing in follow Google's rules for its own: these colors, this font, the G at the left, and 14px
   // words in a 40px button. All of it is 8/7 as big here, so the words are 16px.
   // https://developers.google.com/identity/branding-guidelines
@@ -27,9 +33,6 @@ export const theme = {
   },
   stage: {
     byline: '#714a8c',
-    floor: {
-      '#8be3ae': '#62cf8f', '#ffb9d6': '#ff8dbd', '#ffe9a0': '#ffd84a', '#d3bbff': '#b897fa', '#8fe3e1': '#58cbc9',
-    } as Readonly<Record<string, string>>,
     ink: {
       '#8be3ae': '#12352a', '#d3bbff': '#4a1d80', '#8fe3e1': '#0c5552',
     } as Readonly<Record<string, string>>,

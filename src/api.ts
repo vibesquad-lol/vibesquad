@@ -81,7 +81,7 @@ async function ask<T>(method: string, route: string, body: object | undefined, {
 export const isConnected = (options?: KeyOptions) => readKey(options) !== null
 
 /**
- * Asks VibeSquad's `computer` function for something as this computer. `quietly` is for when nobody hears what went
+ * Asks vibesquad's `computer` function for something as this computer. `quietly` is for when nobody hears what went
  * wrong: then the key of a computer that was disconnected stays, so that the next one who asks is told.
  */
 export async function askSite<T>(method: string, route: string, body?: object, { timeout, quietly = false }: { timeout?: number; quietly?: boolean } = {}): Promise<T> {
@@ -103,7 +103,7 @@ export async function connect(code: string, verifier: string): Promise<string> {
   return maker.handle
 }
 
-/** Throws when VibeSquad can't be reached, or won't talk to this helper. Says nothing about who is asking. */
+/** Throws when vibesquad can't be reached, or won't talk to this helper. Says nothing about who is asking. */
 export async function checkReachable(): Promise<void> {
   await ask('GET', computerRoutes.me, undefined).catch((error) => {
     if (['offline', 'helper_too_old'].includes(wordOf(error)!)) throw error

@@ -93,7 +93,7 @@ test('a key is never read, saved or deleted through a link', () => {
   ourFolder()
   symlinkSync(outside, join(place.vibesquad, 'keys'))
   expect([readKey(linux), hasAnyKey(linux)]).toEqual([null, false])
-  expect(() => saveKey(newKey, linux)).toThrow('keys that VibeSquad')
+  expect(() => saveKey(newKey, linux)).toThrow('keys that vibesquad')
   deleteKey(linux)
   deleteKeyFiles()
   expect(readFileSync(keyFile(), 'utf8')).toBe(key)
@@ -145,7 +145,7 @@ test('the key never appears in any child process’s arguments or environment, o
 
 test('only a key of ours is saved, so nothing else reaches the keychain’s command line', () => {
   for (const bad of ['', 'vsk_short', `${key}\ndelete-keychain`, `${key} -T /bin/sh`, 'x'.repeat(47)]) {
-    expect(() => saveKey(bad, mac)).toThrow('not a VibeSquad key')
+    expect(() => saveKey(bad, mac)).toThrow('not a vibesquad key')
   }
   expect(place.calls()).toEqual([])
 })

@@ -17,6 +17,8 @@ export async function finishConnect({ state, verifier, project }: Link, code?: s
     await noteConnected(await connect(code, verifier))
   }
   await updateLink(state, { verifier: undefined })
+  // A link from setup only connects, and Get started shows what comes next.
+  if (!project) return updateLink(state, { status: 'done', goTo: '/start' })
   const me = await askSite<MeReply>('GET', computerRoutes.me)
   const goTo = await holding(projectPath(project, 'lock'), () => bring(project, me))
   await updateLink(state, { status: 'done', goTo })

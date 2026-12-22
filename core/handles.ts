@@ -17,6 +17,7 @@ export const RESERVED_HANDLES = [
   'email', 'mail', 'postmaster', 'webmaster', 'hostmaster', 'noreply', 'no-reply', 'code', 'media', 'images', 'files',
   'static', 'cdn', 'icon', 'favicon', 'robots', 'sitemap', 'rss', 'changelog', 'releases', 'updates', 'roadmap',
   'beta', 'open-source', 'null', 'undefined', 'none', 'unknown', 'anonymous', 'deleted', 'test', 'demo', 'example',
+  'start', 'get-started', 'getting-started',
 ]
 
 export const HANDLE_MIN = 3

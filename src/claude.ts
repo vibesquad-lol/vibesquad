@@ -1,6 +1,7 @@
 import { realpathSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import type { AgentPlugin } from './agents.ts'
 import { kindOf } from './folder.ts'
 import { log } from './log.ts'
 import { homeFolder, places, Problem, show } from './places.ts'
@@ -58,6 +59,7 @@ function find(): Found | null {
   return { marketplace, plugin, someoneElses: false }
 }
 
+/** Claude Code's plugin can't be a copy that agy made, so it is never `imported`. */
 export type PluginState = 'on' | 'off' | 'missing' | 'unknown'
 export function pluginState(): PluginState {
   const found = find()
@@ -72,7 +74,7 @@ export function isInClaude(): boolean {
   return !found || Boolean(found.plugin ?? found.marketplace)
 }
 
-/** Stops when the plugin can't be added without changing something that isn't VibeSquad's. */
+/** Stops when the plugin can't be added without changing something that isn't vibesquad's. */
 export function checkPluginList(): Found {
   const found = find()
   if (!found) {
@@ -93,8 +95,8 @@ function change(...args: string[]): void {
   const { ok, output } = claude(...args)
   if (ok) return
   throw new Problem(
-    "VibeSquad couldn't add itself to Claude Code. Update Claude Code with `claude update`, then run this again.",
-    ['The VibeSquad plugin in Claude Code'], `claude plugin ${args.join(' ')}: ${output}`,
+    "vibesquad couldn't add itself to Claude Code. Update Claude Code with `claude update`, then run this again.",
+    ['A newer Claude Code'], `claude plugin ${args.join(' ')}: ${output}`,
   )
 }
 
@@ -139,13 +141,30 @@ export function removePlugin(): string[] {
   return [...byHand(find() ?? before), ...copies]
 }
 
+const copiesFolder = () => join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'plugins', 'cache', MARKETPLACE)
+
+/** True when Claude Code keeps a copy of our plugin. Only looks, so it also works when its command doesn't answer. */
+export const hasOurCopy = () => kindOf(copiesFolder()) !== 'nothing'
+
 /** Claude Code keeps its copies of a plugin for a while after it is gone. */
 function removeCopies(): string[] {
-  const copies = join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'plugins', 'cache', MARKETPLACE)
+  const copies = copiesFolder()
   try {
     if (kindOf(copies) === 'folder') rmSync(copies, { recursive: true, force: true })
   } catch (error) {
     log('uninstall', (error as Error).message)
   }
   return kindOf(copies) === 'nothing' ? [] : [`Claude Code's copy of the plugin, in ${show(copies)}. Nothing uses it any more.`]
+}
+
+export const claudeCode: AgentPlugin = {
+  id: 'claude',
+  name: 'Claude Code',
+  works: claudeWorks,
+  state: pluginState,
+  check: () => void checkPluginList(),
+  add: addPlugin,
+  remove: removePlugin,
+  turnOn: `claude plugin enable ${PLUGIN}`,
+  reload: 'If Claude Code is open, type /reload-plugins in it.',
 }

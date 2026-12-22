@@ -34,7 +34,7 @@ export function readKey(options: KeyOptions = {}): string | null {
 }
 
 export function saveKey(key: string, options: KeyOptions = {}): void {
-  if (!KEY.test(key)) throw new Error('That is not a VibeSquad key.')
+  if (!KEY.test(key)) throw new Error('That is not a vibesquad key.')
   if (usesKeychain(options)) {
     // On standard input, because any program can see another one's arguments. A key has nothing that needs quotes.
     runSecurity(options, ['-i'], `add-generic-password -U ${entry().join(' ')} -w ${key}\n`)

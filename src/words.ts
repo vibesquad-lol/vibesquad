@@ -2,17 +2,18 @@ import { GET_IT, Problem } from './places.ts'
 
 // What the tools say when something can't be done. An agent reads these and acts on them, so each says what to do next.
 const SAFE = 'The draft is safe on this computer.'
-const UPDATE = `run \`${GET_IT}\` and restart Claude Code`
+const UPDATE = `run \`${GET_IT}\` and restart your agent`
 const sentences = {
   // About this computer
-  not_set_up: `VibeSquad isn't set up on this computer. Set it up with \`${GET_IT}\`.`,
+  not_set_up: `vibesquad isn't set up on this computer. Set it up with \`${GET_IT}\`.`,
   busy: 'Another agent is still working on this project’s draft. Try again in a minute.',
   no_desk: `The preview page couldn’t start on this computer. ${SAFE} Try again, and if it keeps happening, look in ~/.vibesquad/log.`,
   // About the request
   missing: 'Something is missing.',
+  no_folder: 'vibesquad needs to know which project this is. Call this again with folder: the full path of the folder you are working in.',
   no_words: 'A headline needs some words in it.',
   has_a_key: 'This looks like it has a key, a token or a password in it.',
-  no_project: 'This folder isn’t a VibeSquad project yet. Ask the maker what to call it, then use setup_project (vibesquad project).',
+  no_project: 'This folder isn’t a vibesquad project yet. Ask the maker what to call it, then use setup_project (vibesquad project).',
   project_gone: 'This project isn’t on the maker’s account any more. Ask them if it should be there, then use setup_project (vibesquad project).',
   not_a_project: 'The home folder can’t be a project. Run this in the folder of what the maker is building.',
   git_refused: 'Git couldn’t save which project this is. Check that the maker can change this repo’s settings, then try again.',
@@ -22,7 +23,7 @@ const sentences = {
   the_makers_now: 'The maker changed this draft by hand, so it’s theirs now. Put new work in a new draft with preview_draft (vibesquad draft preview).',
   no_such_picture: 'There is no picture with that id in the draft. get_status (vibesquad draft status) lists them.',
   no_file: 'There is no file there, or it can’t be read. Give the full path of a picture.',
-  wrong_kind: 'That isn’t a picture VibeSquad can use. Give it a PNG, JPEG, WebP or GIF.',
+  wrong_kind: 'That isn’t a picture vibesquad can use. Give it a PNG, JPEG, WebP or GIF.',
   too_big: 'That picture is too big. It can be at most 10 MB.',
   too_many_dots: 'That picture has too many pixels. Make it smaller, at most 2000 pixels on each side, then try again.',
   too_many_pictures: 'A post can have four pictures, and this one has four. Take one out first.',
@@ -37,9 +38,9 @@ const sentences = {
   not_connected: 'This computer isn’t connected to the maker’s account yet.',
   disconnected: `This computer isn’t connected to the maker’s account any more. ${SAFE} submit_draft (vibesquad submit) asks them to connect it again.`,
   offline: `vibesquad.lol can’t be reached right now. ${SAFE} Try again when there is internet.`,
-  try_later: `Something went wrong on VibeSquad’s side. ${SAFE} Try again in a minute.`,
+  try_later: `Something went wrong on vibesquad’s side. ${SAFE} Try again in a minute.`,
   slow_down: `That was a lot at once. ${SAFE} Try again in a minute.`,
-  agent_off: `The maker turned drafting off for this project, so nothing was sent. ${SAFE} They can turn it on again on the project’s page on VibeSquad, with “Let my agent draft posts”.`,
+  agent_off: `The maker turned drafting off for this project, so nothing was sent. ${SAFE} They can turn it on again on the project’s page on vibesquad, with “Let my agent draft posts”.`,
   enough_for_today: `The maker’s account reached today’s limit. ${SAFE} Try again tomorrow.`,
   suspended: 'The maker’s account is paused. They can write to support@vibesquad.lol.',
   too_many_computers: 'The maker has ten computers connected. They can disconnect one in Settings.',
@@ -51,9 +52,9 @@ const sentences = {
   code_old: 'This link is old. Ask your agent to post it again.',
   code_used: 'This link is old. Ask your agent to post it again.',
   code_wrong: 'This link is old. Ask your agent to post it again.',
-  helper_too_old: `This VibeSquad helper is too old for vibesquad.lol. ${SAFE} Ask the maker to ${UPDATE}.`,
-  not_understood: `VibeSquad answered something that this helper doesn’t know. ${SAFE} It may help to update: ask the maker to ${UPDATE}.`,
-  unsure: 'VibeSquad couldn’t do that. Try again.',
+  helper_too_old: `This vibesquad helper is too old for vibesquad.lol. ${SAFE} Ask the maker to ${UPDATE}.`,
+  not_understood: `vibesquad answered something that this helper doesn’t know. ${SAFE} It may help to update: ask the maker to ${UPDATE}.`,
+  unsure: 'vibesquad couldn’t do that. Try again.',
 } as const
 export type Word = keyof typeof sentences
 

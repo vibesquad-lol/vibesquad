@@ -1,6 +1,6 @@
-# VibeSquad
+# vibesquad
 
-VibeSquad is where you show friends what you build. With this package, Claude Code writes a short draft about it, and you decide if your friends get to see it.
+vibesquad is where you show friends what you build. With this package, Claude Code or Antigravity writes a short draft about it, and you decide if your friends get to see it.
 
 ## Set it up
 
@@ -8,9 +8,9 @@ VibeSquad is where you show friends what you build. With this package, Claude Co
 npx vibesquad.lol
 ```
 
-You need a Mac or Linux, [Node](https://nodejs.org) 22 or newer, and [Claude Code](https://claude.com/claude-code). Only Claude Code for now.
+You need a Mac or Linux, [Node](https://nodejs.org) 22 or newer, and [Claude Code](https://claude.com/claude-code) or Antigravity CLI (`agy`). If you have both, it asks about each one.
 
-It says what it will add and asks if that’s fine. Then restart Claude Code, open a project, and ask it to write a VibeSquad post. In the projects you add, it also suggests a draft by itself now and then, at most once an hour for each project.
+It says what it will add and asks if that’s fine. Then load it in your agent: in Claude Code, type /reload-plugins (or start it again); in Antigravity, quit it and start it again. Open a project and ask it to write a vibesquad post. In the projects you add, it also suggests a draft by itself now and then, at most once an hour for each project.
 
 ## What it puts on your computer
 
@@ -37,7 +37,7 @@ The key that connects this computer to your account is in your Mac’s keychain.
 
 - **Before you connect this computer to your account:** your projects and drafts stay on it.
 - **When the page opens that asks you to connect:** it gets this computer’s name, so you can recognize it. That’s also so if you then choose “Not now”.
-- **Once you’re connected:** the draft you wanted to post goes to your own VibeSquad account. From then on, each new draft and its pictures go there as soon as Claude Code writes them, before you have read them. Only you can see them there. A project you add goes there right away too, with its name, description and link, and keeps its address. Only you can see a project made this way, until you post about it or open it on VibeSquad. Posting also opens the project to the people who can see the post, if they couldn’t see it yet. That’s why Claude Code checks those words with you first.
+- **Once you’re connected:** the draft you wanted to post goes to your own vibesquad account. From then on, each new draft and its pictures go there as soon as Claude Code writes them, before you have read them. Only you can see them there. A project you add goes there right away too, with its name, description and link, and keeps its address. Only you can see a project made this way, until you post about it or open it on vibesquad. Posting also opens the project to the people who can see the post, if they couldn’t see it yet. That’s why Claude Code checks those words with you first.
 
 A draft on your account that Claude Code wrote goes away seven days after its last change, if you didn’t post it or change it yourself.
 
@@ -53,21 +53,31 @@ Only you, in your own browser. Claude Code can write and change a draft, but it 
 
 ## Change your mind
 
-Claude Code normally asks before it writes a draft. You can let it write private drafts, with pictures from this computer, without asking each time. Once you’re connected, those go to your account before you have read them. It still asks before it creates a project or opens a draft for you to post.
+Claude Code and Antigravity normally ask before they write a draft. You can let them write private drafts, with pictures from this computer, without asking each time. Once you’re connected, those go to your account before you have read them. They still ask before they create a project or open a draft for you to post.
 
 | To do this | Run this |
 | --- | --- |
-| Let it write drafts without asking | `~/.vibesquad/bin/vibesquad drafts allow` |
-| Have it ask each time again | `~/.vibesquad/bin/vibesquad drafts ask` |
+| Let them write drafts without asking | `~/.vibesquad/bin/vibesquad drafts allow` |
+| Have them ask each time again | `~/.vibesquad/bin/vibesquad drafts ask` |
 | Update it | `npx vibesquad.lol` |
 | See what is set up | `~/.vibesquad/bin/vibesquad status` |
+| Connect this computer to your vibesquad account | `~/.vibesquad/bin/vibesquad connect` |
 | Take it all off again | `~/.vibesquad/bin/vibesquad uninstall` |
 
-Taking it off also deletes the drafts on this computer, and disconnects it from your account. Your posts, projects and drafts on VibeSquad stay, and everyone who can see them now still can. Drafts that Claude Code wrote still go away seven days after their last change. npm may keep its own copy of this package.
+Taking it off also deletes the drafts on this computer, and disconnects it from your account. Your posts, projects and drafts on vibesquad stay, and everyone who can see them now still can. Drafts that Claude Code or Antigravity wrote still go away seven days after their last change. npm may keep its own copy of this package.
+
+## In Antigravity
+
+Setting it up is the same: run `npx vibesquad.lol`. To add it to Antigravity only, run `npx vibesquad.lol setup antigravity`. Then quit Antigravity if it’s open, and start it again.
+
+- `agy plugin list` shows the plugin as `vibesquad`. If it’s turned off, `agy plugin enable vibesquad` turns it on.
+- If you ran `agy plugin import claude`, Antigravity has a copy of the Claude Code plugin, and its tools don’t start there. Run `npx vibesquad.lol` again to put the right one back.
+- `vibesquad drafts allow` adds five rules to `~/.gemini/antigravity-cli/settings.json`, one for each private tool, like `mcp(vibesquad_vibesquad/preview_draft)`. You can see them with `/permissions` in Antigravity. `vibesquad drafts ask` takes them out again, and leaves the rest of the file as it was.
+- `vibesquad uninstall` takes vibesquad out of Antigravity and Claude Code both, with everything else it added.
 
 ## License
 
-The code in this package is open source, under the MIT license in `LICENSE`. That doesn’t cover the VibeSquad name, logo and characters: what you may do with those pictures is in `dist/assets/NOTICE`, and in `NOTICE` in the source repo. The fonts and the other packages in it keep their own licenses: `dist/assets/LICENSE_FONT` and `dist/THIRD-PARTY-NOTICES`.
+The code in this package is open source, under the MIT license in `LICENSE`. That doesn’t cover the vibesquad name, logo and characters: what you may do with those pictures is in `dist/assets/NOTICE`, and in `NOTICE` in the source repo. The fonts and the other packages in it keep their own licenses: `dist/assets/LICENSE_FONT` and `dist/THIRD-PARTY-NOTICES`.
 
 ## Working on it
 

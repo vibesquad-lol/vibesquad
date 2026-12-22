@@ -9,7 +9,7 @@ import { makeCertificate, makeHome, pack, removeTemporaryFolders } from './home.
 vi.setConfig({ testTimeout: 60_000 })
 afterAll(removeTemporaryFolders)
 
-test('a proxy that pretends to be VibeSquad does not get the key, also when Node was told to trust everyone', async () => {
+test('a proxy that pretends to be vibesquad does not get the key, also when Node was told to trust everyone', async () => {
   const place = makeHome()
   const dist = await pack()
   const key = `vsk_${'a1-_'.repeat(10)}xyz`

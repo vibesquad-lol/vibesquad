@@ -1,0 +1,9 @@
+{
+  "name": "vibesquad",
+  "version": "0.1.0",
+  "description": "Drafts a short post for your friends about what you built today.",
+  "author": {
+    "name": "vibesquad"
+  },
+  "homepage": "https://vibesquad.lol"
+}

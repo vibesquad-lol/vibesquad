@@ -44,7 +44,7 @@ function cleanAnimation(original: Uint8Array): Uint8Array | null {
   const picture = inspect(bytes)
   if (picture && !picture.hasPrivateData && picture.animated && Math.max(picture.width, picture.height) <= MAX_SIDE) return bytes
   // sharp reads only the first frame of a moving PNG.
-  if (original[0] === 0x89) throw refusal('wrong_kind', {}, 'VibeSquad can’t make that moving PNG smaller. Make it at most 2000 pixels on each side, or use a GIF.')
+  if (original[0] === 0x89) throw refusal('wrong_kind', {}, 'vibesquad can’t make that moving PNG smaller. Make it at most 2000 pixels on each side, or use a GIF.')
   return null
 }
 

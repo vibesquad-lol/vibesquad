@@ -1,7 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { hostname } from 'node:os'
 import type { IncomingMessage } from 'node:http'
-import { COMPUTER_NAME_MAX, tidy } from '@vibesquad/core'
+import { type Agent, COMPUTER_NAME_MAX, tidy } from '@vibesquad/core'
 import { isConnected } from './api.ts'
 import { readJson, writeJson } from './files.ts'
 import { holding } from './lock.ts'
@@ -24,12 +24,15 @@ export type Link = {
   openedAt?: number
   at: number
   api: string
-  project: string
+  /** None for a link made at setup: that one only connects. */
+  project?: string
   /** `dropped`: the agent got a newer link for this project. `shared`: two browsers opened it, so neither can use it. */
   status: 'waiting' | 'working' | 'done' | 'failed' | 'dropped' | 'shared'
   why?: Word
   /** The path on our site to end at. */
   goTo?: string
+  /** Which agent asked. The desk that opens the Connect page is another program, so it reads it from here. */
+  agent?: Agent
 }
 type Saved = { links: Link[]; justConnected?: boolean; account?: { api: string; handle: string } }
 
@@ -46,11 +49,22 @@ const change = (work: (saved: Saved) => void) => holding(places.connectLock(), (
 })
 
 export const isOld = ({ at }: Link) => Date.now() - at > HOUR
+
+/**
+ * The agent whose tools or commands are running. Antigravity's MCP config sets VIBESQUAD_AGENT, and its hooks have
+ * ANTIGRAVITY_CONVERSATION_ID. A command it runs without either connects as Claude Code, which only changes the name shown.
+ */
+export function connectingAgent(): Agent {
+  if (process.env.VIBESQUAD_AGENT === 'antigravity' || process.env.ANTIGRAVITY_CONVERSATION_ID) return 'antigravity'
+  return 'claude_code'
+}
 export const links = () => read().links.filter(({ api }) => api === apiAddress())
 
-/** A new link for the maker's browser, for this project's draft. The one before it stops working. */
-export async function newLink(project: string, port: number): Promise<string> {
-  const link: Link = { state: random(), verifier: random(), page: random(), at: Date.now(), api: apiAddress(), project, status: 'waiting' }
+/** A new link for the maker's browser, for this project's draft, or with no project only to connect. The one before it stops working. */
+export async function newLink(project: string | undefined, port: number): Promise<string> {
+  const link: Link = {
+    state: random(), verifier: random(), page: random(), at: Date.now(), api: apiAddress(), project, status: 'waiting', agent: connectingAgent(),
+  }
   await change((saved) => {
     for (const one of saved.links) if (one.project === project && ['waiting', 'shared'].includes(one.status)) one.status = 'dropped'
     // An old one is kept for a while, to be able to say that it's old.
@@ -61,10 +75,12 @@ export async function newLink(project: string, port: number): Promise<string> {
 }
 
 /** Our site's Connect page for a link. */
-export function connectPage({ verifier, state }: Link, port: number): string {
+export function connectPage({ verifier, state, agent }: Link, port: number): string {
   const asked = new URLSearchParams({
     challenge: hash(verifier!), state, port: String(port),
-    name: tidy(hostname().replace(/\.local$/, ''), COMPUTER_NAME_MAX) || 'This computer', agent: 'claude_code',
+    name: tidy(hostname().replace(/\.local$/, ''), COMPUTER_NAME_MAX) || 'This computer',
+    // A link saved by an older helper has none.
+    agent: agent === 'antigravity' ? agent : 'claude_code',
   })
   return `${siteAddress()}/connect?${asked}`
 }

@@ -64,7 +64,7 @@ export async function setupProject(args: Args, folder: string): Promise<Answer> 
     ]
     return {
       ok: true, project: describe(project), marked, ...whyNot(why),
-      next: (onSite(project) ? 'This folder is that project on VibeSquad now. A project made from here is seen by the maker alone, until they post about it or open it on VibeSquad. Drafts for it come from preview_draft (vibesquad draft preview).'
+      next: (onSite(project) ? 'This folder is that project on vibesquad now. A project made from here is seen by the maker alone, until they post about it or open it on vibesquad. Drafts for it come from preview_draft (vibesquad draft preview).'
         : `${why && why !== 'not_connected' ? `The project is saved on this computer only for now. ${refusal(why).message}`
           : 'This is saved on this computer only, until the maker connects it.'} Write a draft with preview_draft (vibesquad draft preview).`) +
         (isIgnored ? ' It was already there, so the description and link you gave were not used. The maker can change those on the project’s page.' : '') +

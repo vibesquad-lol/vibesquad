@@ -6,7 +6,7 @@ const names = ({ takes }: Tool) => Object.keys(takes).map((key) => key.replace('
 const usage = (tool: Tool) =>
   `  vibesquad ${[commandOf(tool), ...Object.keys(tool.takes).map((key) => (key.endsWith('*') ? `--${key.slice(0, -1)} "..."` : `[--${key} "..."]`))].join(' ')}\n      ${tool.title}`
 const JSON_FLAG = '  --json   Answer in JSON, for programs'
-export const DRAFT_HELP = `Run these in the project's folder. They do the same as the tools in Claude Code.\n\n${tools.map(usage).join('\n')}\n\n${JSON_FLAG}`
+export const DRAFT_HELP = `Run these in the project's folder. They do the same as vibesquad’s tools in your agent.\n\n${tools.map(usage).join('\n')}\n\n${JSON_FLAG}`
 
 const alone = tools.filter((tool) => commandOf(tool) === tool.command)
 export const isToolCommand = (word?: string) => word === 'draft' || alone.some(({ command }) => command === word)
@@ -23,7 +23,7 @@ export async function toolCommand(args: string[], print: (text: string) => void)
   const read = tool && readArguments(tool, words)
   if (!read || !read.args) {
     const wrong = read ? read.wrong : command === undefined ? '' : alone.some((one) => one.command === command) ? `This one is "vibesquad ${command}", without "draft".`
-      : `VibeSquad doesn't know "draft ${command}".`
+      : `vibesquad doesn't know "draft ${command}".`
     if (words.includes('--json')) print(JSON.stringify({ ok: false, problem: 'missing', next: wrong }))
     else print(`${wrong && `${wrong}\n\n`}${DRAFT_HELP}`)
     return 2
@@ -47,7 +47,7 @@ function readArguments(tool: Tool, words: string[]): Read {
     const [, name, inline] = /^--([a-zA-Z]+)(?:=([^]*))?$/.exec(words[at]) ?? []
     if (words[at] === '--help' || words[at] === '-h') return { args, wrong: '', json, help: true }
     if (name === 'json' && inline === undefined) json = true
-    else if (!name) return refuse(`VibeSquad doesn't know what "${words[at]}" is for. Put words in quotes, after a name like --headline.`)
+    else if (!name) return refuse(`vibesquad doesn't know what "${words[at]}" is for. Put words in quotes, after a name like --headline.`)
     else if (!names(tool).includes(name)) return refuse(`"${commandOf(tool)}" doesn't take --${name}.`)
     else if (name in args) return refuse(`Give --${name} only once.`)
     else {

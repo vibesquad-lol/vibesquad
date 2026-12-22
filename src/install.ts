@@ -2,65 +2,72 @@ import {
   chmodSync, copyFileSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync,
 } from 'node:fs'
 import { basename, delimiter, dirname, join } from 'node:path'
-import { addPlugin, checkPluginList, claudeWorks, PLUGIN, removePlugin } from './claude.ts'
+import { AGENTS, agent, agentsHere, together, type AgentId, type AgentPlugin, type PluginState } from './agents.ts'
+import { aboutAccount, connectNow, type ConnectReply } from './connect-now.ts'
 import { checkHomeFolder, emptyHomeFolder, installedVersion, kindOf, listOurs } from './folder.ts'
 import { oneAtATime } from './lock.ts'
 import { log, withoutKeys } from './log.ts'
 import { lastingNode } from './node.ts'
 import { guide } from './guide.ts'
-import { allowDrafts, describeDrafts, draftsCommand, hasRules, QUESTION } from './permissions.ts'
-import { GET_IT, here, homeFolder, isNewer, listFolder, places, Problem, runsFromInstalledCopy, show, versionIn } from './places.ts'
+import { allowDrafts, describeDrafts, draftsCommand, hasRules, question } from './permissions.ts'
+import {
+  GET_IT, here, homeFolder, isNewer, listFolder, places, Problem, runsFromInstalledCopy, show, versionIn,
+} from './places.ts'
 import { childEnvironment, run, runWithAll } from './run.ts'
 
 export type SetupReply = {
   ok: boolean; installed: string[]; needs: string[]; next: string; guide: string
   /** For an agent that runs setup: only the maker can say yes to this. */
   askTheMaker?: { question: string; next: string }
+  /** For an agent that runs setup on a computer that isn't connected: the link for the maker to open. */
+  connect?: { link: string; next: string }
 }
 export type Talk = {
   say: (line: string) => void
-  /** Asks a yes or no question. Not there when nobody can answer. */
-  ask?: (question: string, otherwise: boolean) => Promise<boolean>
+  /** Asks a yes or no question. Gives null when the person stops instead, with Ctrl+C or Ctrl+D. Not there when nobody can answer. */
+  ask?: (question: string, otherwise: boolean) => Promise<boolean | null>
   /** True when a person reads this, and not an agent. Someone who said --yes isn't asked anything. */
   isPerson?: boolean
+  /**
+   * Waits until `isDone`, looking every half second. `skipped` when the person stops it with Ctrl+C or their input ends, `late`
+   * after `limitMs`. Only there with `ask`.
+   */
+  wait?: (isDone: () => boolean, limitMs: number) => Promise<'done' | 'skipped' | 'late'>
 }
 
-const RESTART = 'Restart Claude Code to load it.\nThen open a project and say: write a VibeSquad post.'
-/** For an agent. The maker just told it about something, and shouldn't have to tell it again after a restart. */
-const DRAFT_NOW = "You can write a first draft right now, with the commands in `guide`. That needs no restart. VibeSquad's own tools are there once Claude Code was restarted."
+// A plugin installed from the shell loads in an agent that is open as each agent's `reload` line says: for Claude Code,
+// /reload-plugins, with no restart.
+/** How to load vibesquad in each of these agents that is open, one line each. */
+const reloadLines = (agents: AgentPlugin[]) => agents.map(({ reload }) => reload).join('\n')
+/** For a person, after vibesquad was added to these agents: how to load it, then what to say. */
+const closingLines = (agents: AgentPlugin[]) => `${reloadLines(agents)}\nThen open a project and say: write a vibesquad post.`
+/** For an agent. The maker just told it about something, and shouldn't have to tell it again after a reload. */
+const draftNow = (agents: AgentPlugin[]) =>
+  `You can write a first draft right now, with the commands in \`guide\`. vibesquad's own tools load once the maker does this:\n${reloadLines(agents)}`
 export const howToRemove = () => `To take it out again: ${show(places.launcher())} uninstall`
-const whatIsAdded = () => ['The VibeSquad plugin in Claude Code', `A small helper in ${show(homeFolder())}`]
+const whatIsAdded = (agents: AgentPlugin[]) => [...agents.map(({ name }) => `The vibesquad plugin in ${name}`), `A small helper in ${show(homeFolder())}`]
 const asList = (lines: string[]) => lines.map((line) => `  ${line}`).join('\n')
 
-/** Returns null when the person says no. */
-export async function setup({ say, ask, isPerson }: Talk): Promise<SetupReply | null> {
+/** Returns null when the person says no. `only` sets vibesquad up in that agent only. */
+export async function setup({ say, ask, wait, isPerson }: Talk, only?: AgentId): Promise<SetupReply | null> {
   if (process.platform !== 'darwin' && process.platform !== 'linux') {
-    throw new Problem('VibeSquad works on Macs and Linux for now, so nothing was changed on this computer.', ['A Mac or Linux'])
+    throw new Problem('vibesquad works on Macs and Linux for now, so nothing was changed on this computer.', ['A Mac or Linux'])
   }
   const mine = versionIn(here())
-  if (!mine) throw new Problem(`Part of this copy of VibeSquad is missing, so nothing was changed. To get a new one, run: ${GET_IT}@latest`)
+  if (!mine) throw new Problem(`Part of this copy of vibesquad is missing, so nothing was changed. To get a new one, run: ${GET_IT}@latest`)
   checkHomeFolder()
-  if (!claudeWorks()) {
-    throw new Problem(
-      "VibeSquad couldn't find a `claude` command that works, so nothing was changed. If you use Claude Code as an app, get its command too: " +
-        'https://code.claude.com/docs/en/setup. If `claude` does work when you type it, it can be an alias. Then put the folder that program is in on your PATH. ' +
-        'After that, run this again.',
-      ['The claude command'],
-    )
-  }
+  const found = agentsHere()
+  const which = pickAgents(found, only)
   const node = lastingNode()
-  const isConnected = !!checkPluginList().plugin
 
-  if (ask && !installedVersion()) {
-    say('VibeSquad helps Claude Code write short posts for your friends about what you build.\n')
-    say(`This adds:\n${asList(whatIsAdded())}\n\nNothing else on this computer changes, and you can take it out any time.\n`)
-    if (!(await ask('Add VibeSquad to Claude Code?', true))) return null
-  }
+  const chosen = await askAboutAgents(which, { say, ask })
+  if (!chosen) return null
+  const { ready, failed } = checkAgents(chosen.agents)
 
   const current = versionIn(places.current())
   const goBack = current !== null && isNewer(current, mine) && !works(node, places.current())
   if (goBack) {
-    const about = `VibeSquad ${current} is on this computer, but it doesn't work. This one is older (${mine}).`
+    const about = `vibesquad ${current} is on this computer, but it doesn't work. This one is older (${mine}).`
     const newest = `To get the newest one, run: ${GET_IT}@latest`
     if (!ask) throw new Problem(`${about} Nothing was changed. ${newest}`)
     say(`${about} ${newest}\n`)
@@ -70,55 +77,74 @@ export async function setup({ say, ask, isPerson }: Talk): Promise<SetupReply | 
   const reply = await oneAtATime(say, async (isNew) => {
     const done = { helper: false }
     try {
-      return await install(node, mine, { say, isPerson }, done, goBack)
+      return await install(node, mine, { say, isPerson }, done, goBack, { ...chosen, agents: ready, failed })
     } catch (error) {
-      throw afterFailure(error, isNew, done.helper)
+      throw afterFailure(error, isNew, done.helper, ready)
     }
   })
-  const closing = `${reply.next}\n${howToRemove()}`
-  const isAsked = !isConnected && !hasRules()
+  // About the agents vibesquad was just added to. One that it was in already was asked then.
+  const asked = ready.filter((one) => found.find(({ agent }) => agent === one)?.plugin === 'missing' && !hasRules(one.id))
+  // `drafts allow` is for every agent vibesquad is in, and the maker is asked about these only.
+  const inNow = found.filter(({ agent, plugin }) => ready.includes(agent) || plugin !== 'missing')
+  const named = asked.length === 1 && inNow.length > 1 ? asked[0].id : undefined
+  // Before the drafts question: drafting comes after connecting. vibesquad is set up by now, also when this doesn't work, and
+  // then the first post connects.
+  const connecting = await connectNow({ say, ask, wait, isPerson }).catch((error): ConnectReply => {
+    const { detail, message } = explain(error)
+    log('setup', `No link to connect: ${detail ?? message}`)
+    return { state: 'skipped', next: aboutAccount() }
+  })
   if (isPerson) {
-    if (isAsked) await aboutDrafts({ say, ask, isPerson })
-    // Last, because this is what they do now.
-    say(closing)
+    // Someone who said --yes gets the link to open.
+    if (connecting.state === 'link') say(connecting.next)
+    if (asked.length) await aboutDrafts({ say, ask, isPerson }, asked, named)
+    // Last, because this is what they do now. A wait that just ended said how it went already.
+    const said = connecting.state === 'connected' || connecting.state === 'late'
+    say(said ? reply.next : `${aboutAccount()}\n${reply.next}`)
     return reply
   }
-  say(closing)
-  const more = isAsked ? await aboutDrafts({ say, ask, isPerson }) : {}
+  say(`${reply.next}\n${connecting.next}`)
+  const more = asked.length ? await aboutDrafts({ say, ask, isPerson }, asked, named) : {}
   say(`\nguide:\n${reply.guide}`)
-  return { ...reply, ...more }
+  const { link, next } = connecting
+  return { ...reply, ...more, ...(link && { connect: { link, next } }) }
 }
 
-/** Asks once if drafts may be written without asking, or says what an agent has to ask the maker. No answer is a no. */
-async function aboutDrafts({ say, ask, isPerson }: Talk): Promise<Pick<SetupReply, 'askTheMaker'>> {
+/**
+ * Asks once if these agents may write drafts without asking, or says what an agent has to ask the maker. No answer is a
+ * no, and so is a stop: vibesquad is set up by now. `only` is the one agent that `drafts allow` has to name.
+ */
+async function aboutDrafts({ say, ask, isPerson }: Talk, agents: AgentPlugin[], only?: AgentId): Promise<Pick<SetupReply, 'askTheMaker'>> {
+  const ids = agents.map(({ id }) => id)
   if (!ask && isPerson) {
-    say(describeDrafts().line)
+    say(describeDrafts(ids).map(({ line }) => line).join('\n'))
     return {}
   }
+  const words = question(agents)
   if (!ask) {
-    const next = `Ask the maker this, in these words. Only after a clear yes to this question, run: ${draftsCommand('allow')}`
-    say(`\n${QUESTION}\n${next}`)
-    return { askTheMaker: { question: QUESTION, next } }
+    const next = `Ask the maker this, in these words. Only after a clear yes to this question, run: ${draftsCommand('allow', only)}`
+    say(`\n${words}\n${next}`)
+    return { askTheMaker: { question: words, next } }
   }
   say('')
-  if (!(await ask(QUESTION, false))) return {}
-  // VibeSquad is set up by now, also when this doesn't work.
-  say(`\n${await allowDrafts().catch((error) => explain(error).message)}`)
+  if (!(await ask(words, false))) return {}
+  // vibesquad is set up by now, also when this doesn't work.
+  say(`\n${await allowDrafts(ids).catch((error) => explain(error).message)}`)
   return {}
 }
 
 /** Takes back what a first setup did before it failed, and says how things are now. */
-function afterFailure(error: unknown, isNew: boolean, helperChanged: boolean): Problem {
+function afterFailure(error: unknown, isNew: boolean, helperChanged: boolean, agents: AgentPlugin[]): Problem {
   const { message, needs, detail } = explain(error)
   if (!isNew) {
     if (detail) log('setup', detail)
-    // Our folder can also be there without VibeSquad in it, after a first setup that was stopped.
-    const now = [!helperChanged && installedVersion() ? ' VibeSquad stays as it was.' : '', detail ? ` The details are in ${show(places.log())}.` : '']
+    // Our folder can also be there without vibesquad in it, after a first setup that was stopped.
+    const now = [!helperChanged && installedVersion() ? ' vibesquad stays as it was.' : '', detail ? ` The details are in ${show(places.log())}.` : '']
     return new Problem(message + now.join(''), needs)
   }
   let left: string[]
   try {
-    left = [...(helperChanged ? removePlugin() : []), ...emptyHomeFolder()]
+    left = [...(helperChanged ? agents.flatMap((one) => one.remove()) : []), ...emptyHomeFolder()]
   } catch {
     left = [show(homeFolder())]
   }
@@ -128,27 +154,155 @@ function afterFailure(error: unknown, isNew: boolean, helperChanged: boolean): P
 }
 
 /** `done.helper` turns true once the helper itself isn't as it was. */
-async function install(node: string, mine: string, { say, isPerson }: Talk, done: { helper: boolean }, goBack: boolean): Promise<SetupReply> {
+async function install(
+  node: string, mine: string, { say, isPerson }: Talk, done: { helper: boolean }, goBack: boolean, chosen: Chosen & { failed: Failed },
+): Promise<SetupReply> {
   checkHomeFolder()
   const before = versionIn(places.current())
   if (before !== mine) say('This takes a few seconds.\n')
   const changed = await installHelper(node, mine, done, goBack)
   const version = versionIn(places.current())!
-  const plugin = addPlugin(version)
-  if (changed || plugin.changed) log('setup', `VibeSquad ${version} is installed.`)
+  const { got, failed } = addToAgents(chosen.agents, version, chosen.failed)
+  if (changed || got.some((one) => one.changed)) log('setup', `vibesquad ${version} is installed.`)
 
-  const restart = `${isPerson ? 'Restart' : 'Ask the maker to restart'} Claude Code to use it.`
-  const next = plugin.off ? `VibeSquad is turned off in Claude Code. To turn it on: claude plugin enable ${PLUGIN}`
-    : !before ? (isPerson ? RESTART : DRAFT_NOW)
-    // A Claude Code that is open still has the tools from before, and nobody asked for a draft.
-    : before !== version ? (isPerson ? restart : `VibeSquad was updated. ${restart}`)
-    : changed || plugin.changed ? `It had a part missing, and that is back. ${restart}`
-    : `Nothing to do. It was already set up.${isPerson ? '' : " If you don't have VibeSquad's tools yet, the commands in `guide` do the same."}`
-  if (version !== mine) say(`You already have VibeSquad ${version}, which is newer than this one (${mine}), so that one stays.`)
-  if (!before) say(`VibeSquad is in Claude Code.\n\nAdded:\n${asList(whatIsAdded())}\n`)
-  else if (before !== version) say(`VibeSquad is now version ${version}.`)
-  else say(`VibeSquad ${version} is in Claude Code.`)
-  return { ok: true, installed: whatIsAdded(), needs: [], next, guide: guide() }
+  const agents = got.map((one) => one.agent)
+  const on = got.filter(({ off }) => !off).map((one) => one.agent)
+  const next = [
+    ...failed.lines,
+    ...got.filter(({ off }) => off).map(({ agent: { name, turnOn } }) => `vibesquad is turned off in ${name}. To turn it on: ${turnOn}`),
+    nextStep({ isPerson, before, version, on, added: on.filter((one) => chosen.added.includes(one)), changed: changed || got.some((one) => one.changed) }),
+    ...chosen.others.map(({ name, id }) => `${name} is on this computer too. To add vibesquad to it: ${GET_IT} setup ${id}`),
+  ].filter(Boolean).join('\n')
+  if (version !== mine) say(`You already have vibesquad ${version}, which is newer than this one (${mine}), so that one stays.`)
+  // How to take it out comes with what was added. Later, `status` says it.
+  if (!before) say(`vibesquad is in ${together(agents)}.\n\nAdded:\n${asList(whatIsAdded(agents))}\n${howToRemove()}\n`)
+  else if (before !== version) say(`vibesquad is now version ${version}.`)
+  else say(`vibesquad ${version} is in ${together(agents)}.`)
+  return { ok: true, installed: whatIsAdded(agents), needs: failed.needs, next, guide: guide() }
+}
+
+type Step = { isPerson?: boolean; before: string | null; version: string; on: AgentPlugin[]; added: AgentPlugin[]; changed: boolean }
+
+/** What to do now that vibesquad is in these agents. `added` are the ones it wasn't in before this setup. */
+function nextStep({ isPerson, before, version, on, added, changed }: Step): string {
+  if (!on.length) return ''
+  if (!before) return isPerson ? closingLines(on) : draftNow(on)
+  const reload = isPerson ? reloadLines(on) : `Ask the maker to do this, to use it:\n${reloadLines(on)}`
+  // An agent that is open still has the tools from before, and nobody asked for a draft.
+  if (before !== version) return isPerson ? reload : `vibesquad was updated. ${reload}`
+  if (added.length) return isPerson ? closingLines(added) : draftNow(added)
+  if (changed) return `It had a part missing, and that is back.${isPerson ? '\n' : ' '}${reload}`
+  return `Nothing to do. It was already set up.${isPerson ? '' : " If you don't have vibesquad's tools yet, the commands in `guide` do the same."}`
+}
+
+/** The agents this setup is for. `added`: ones vibesquad isn't in yet. `others`: agents here that it isn't for, to say so. */
+type Chosen = { agents: AgentPlugin[]; added: AgentPlugin[]; others: AgentPlugin[] }
+type Found = { agent: AgentPlugin; plugin: PluginState }[]
+/** What couldn't be added, as lines to say, and what that needs. */
+type Failed = { lines: string[]; needs: string[] }
+
+const noClaude = () => new Problem(
+  "vibesquad couldn't find a `claude` command that works, so nothing was changed. If you use Claude Code as an app, get its command too: " +
+    'https://code.claude.com/docs/en/setup. If `claude` does work when you type it, it can be an alias. Then put the folder that program is in on your PATH. ' +
+    'After that, run this again.',
+  ['The claude command'],
+)
+const noAgy = () => new Problem(
+  "vibesquad couldn't find Antigravity’s agy command that works, so nothing was changed. Get it from https://antigravity.google, then run this again.",
+  ['The agy command'],
+)
+const neither = () => new Problem(
+  "vibesquad couldn't find Claude Code or Antigravity on this computer, so nothing was changed. It works with Claude Code’s claude command and " +
+    "Antigravity’s agy command. If one of them works when you type it, put the folder it is in on your PATH, then run this again.",
+  ['The claude or agy command'],
+)
+
+/**
+ * The first setup is for every agent here, and a later one for the agents vibesquad is in. When it is in none of them any more,
+ * a setup is as the first one, so a person picks again. The others are asked about, or named. With `only`, that one agent.
+ */
+function pickAgents(found: Found, only?: AgentId): Chosen & { isFirst: boolean } {
+  const isIn = found.filter(({ plugin }) => plugin !== 'missing')
+  const isFirst = !installedVersion() || !isIn.length
+  const isMissing = (one: AgentPlugin) => found.find(({ agent }) => agent === one)?.plugin === 'missing'
+  if (only) {
+    const one = agent(only)
+    if (!found.some(({ agent }) => agent === one)) throw only === 'claude' ? noClaude() : noAgy()
+    return { isFirst, agents: [one], added: isFirst || !isMissing(one) ? [] : [one], others: [] }
+  }
+  if (!found.length) throw neither()
+  const agents = (isFirst ? found : isIn).map(({ agent }) => agent)
+  return { isFirst, agents, added: [], others: AGENTS.filter((one) => !agents.includes(one) && found.some(({ agent }) => agent === one)) }
+}
+
+/** Asks a person which agents to add vibesquad to. Returns null when they want none. Someone who isn't asked gets them all. */
+async function askAboutAgents({ isFirst, ...chosen }: Chosen & { isFirst: boolean }, { say, ask }: Talk): Promise<Chosen | null> {
+  if (!ask) return chosen
+  if (!isFirst) {
+    const added: AgentPlugin[] = []
+    for (const one of chosen.others) {
+      const yes = await ask(`Add vibesquad to ${one.name} too?`, true)
+      // A stop isn't a no: nothing happens, also in the agents that vibesquad is in.
+      if (yes === null) return null
+      if (yes) added.push(one)
+    }
+    return { agents: AGENTS.filter((one) => chosen.agents.includes(one) || added.includes(one)), added: [...chosen.added, ...added], others: [] }
+  }
+  say('vibesquad helps your coding agent write short posts for your friends about what you build.\n')
+  if (chosen.agents.length === 1) {
+    say(`This adds:\n${asList(whatIsAdded(chosen.agents))}\n\nNothing else on this computer changes, and you can take it out any time.\n`)
+    return (await ask(`Add vibesquad to ${chosen.agents[0].name}?`, true)) ? chosen : null
+  }
+  say(`This adds a small helper in ${show(homeFolder())}, and the vibesquad plugin to the agents you pick.\n` +
+    'Nothing else on this computer changes, and you can take it out any time.\n')
+  const agents: AgentPlugin[] = []
+  for (const one of chosen.agents) {
+    const yes = await ask(`Add vibesquad to ${one.name}?`, true)
+    if (yes === null) return null
+    if (yes) agents.push(one)
+  }
+  return agents.length ? { ...chosen, agents } : null
+}
+
+const couldntAdd = ({ name }: AgentPlugin, { message }: Problem) =>
+  message.startsWith(`vibesquad couldn't add itself to ${name}`) ? message : `vibesquad couldn't add itself to ${name}: ${message}`
+
+/** The agents vibesquad can be added to without changing what isn't its own. Stops when that is none of them. */
+function checkAgents(agents: AgentPlugin[]): { ready: AgentPlugin[]; failed: Failed } {
+  const failed: Failed = { lines: [], needs: [] }
+  const problems: Problem[] = []
+  const ready = agents.filter((one) => {
+    try {
+      one.check()
+      return true
+    } catch (error) {
+      const problem = explain(error)
+      problems.push(problem)
+      failed.lines.push(couldntAdd(one, problem))
+      failed.needs.push(...problem.needs)
+      return false
+    }
+  })
+  if (!ready.length) throw problems[0]
+  return { ready, failed }
+}
+
+/** Adds vibesquad to each agent. One that fails is said, and the others still get it. Stops when none of them got it. */
+function addToAgents(agents: AgentPlugin[], version: string, failed: Failed) {
+  const got: { agent: AgentPlugin; changed: boolean; off: boolean }[] = []
+  const problems: Problem[] = []
+  for (const one of agents) {
+    try {
+      got.push({ agent: one, ...one.add(version) })
+    } catch (error) {
+      const problem = explain(error)
+      if (problem.detail) log('setup', problem.detail)
+      problems.push(problem)
+      failed = { lines: [...failed.lines, couldntAdd(one, problem)], needs: [...failed.needs, ...problem.needs] }
+    }
+  }
+  if (!got.length) throw problems[0]
+  return { got, failed }
 }
 
 /** Puts this version in the home folder and starts using it. Returns false when there was nothing to do. */
@@ -187,7 +341,7 @@ async function build(node: string, folder: string): Promise<void> {
     makePrivate(fresh)
     const { ok, output } = tryOut(node, fresh)
     if (!ok) {
-      throw new Problem("This version of VibeSquad doesn't run on this computer.", [], `The new copy didn't run: ${output}`)
+      throw new Problem("This version of vibesquad doesn't run on this computer.", [], `The new copy didn't run: ${output}`)
     }
     if (kindOf(folder) === 'folder') {
       rmSync(old, { recursive: true, force: true })
@@ -220,12 +374,12 @@ async function installPackages(node: string, folder: string): Promise<void> {
   const detail = `npm ci: ${output || `exit ${code}`}`
   if (/ENOSPC|no space left/i.test(output)) throw new Problem(FULL, [], detail)
   if (/spawn npm ENOENT/.test(output)) {
-    throw new Problem('VibeSquad needs npm, which comes with Node. Get Node from https://nodejs.org, then run this again.', ['npm'])
+    throw new Problem('vibesquad needs npm, which comes with Node. Get Node from https://nodejs.org, then run this again.', ['npm'])
   }
   if (/ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT|network/i.test(output)) {
-    throw new Problem("VibeSquad couldn't reach npm. Check your internet connection, then run this again.", ['Internet'], detail)
+    throw new Problem("vibesquad couldn't reach npm. Check your internet connection, then run this again.", ['Internet'], detail)
   }
-  throw new Problem("npm couldn't get one of the parts VibeSquad needs.", [], detail)
+  throw new Problem("npm couldn't get one of the parts vibesquad needs.", [], detail)
 }
 
 /** What to tell the person about an error, also one from the computer itself. */
@@ -234,7 +388,7 @@ export function explain(error: unknown): Problem {
   const { code, message } = error as NodeJS.ErrnoException
   if (code === 'ENOSPC' || code === 'EDQUOT') return new Problem(FULL, [], message)
   if (code && ['EACCES', 'EPERM', 'EROFS', 'EEXIST', 'ENOENT', 'ENOTDIR', 'ELOOP'].includes(code)) {
-    return new Problem(`VibeSquad can't write in ${show(homeFolder())}. Check that folder, then run this again.`, [], message)
+    return new Problem(`vibesquad can't write in ${show(homeFolder())}. Check that folder, then run this again.`, [], message)
   }
   return new Problem('Something went wrong.', [], message)
 }

@@ -3,8 +3,19 @@ import type { PrivateThing } from './private-things.ts'
 // What the helper on a computer and the `computer` function on VibeSquad's server say to each other.
 
 /** The agents a computer can connect. The server keeps the same ids. */
-export const AGENTS = { claude_code: 'Claude Code' } as const
+export const AGENTS = { claude_code: 'Claude Code', antigravity: 'Antigravity' } as const
 export type Agent = keyof typeof AGENTS
+/** Each agent's creature, drawn in code like the crew, in site/assets/crew/<creature>.webp. */
+export const CREATURES = { claude_code: 'crab', antigravity: 'apple' } as const satisfies Record<Agent, string>
+
+/**
+ * The agent a post or draft names, its creature, and how a byline says it: "the apple (Antigravity)". A post from before
+ * posts named their agent was Claude Code's.
+ */
+export function agentOf(agent?: string | null) {
+  const id: Agent = agent && Object.hasOwn(AGENTS, agent) ? agent as Agent : 'claude_code'
+  return { id, creature: CREATURES[id], name: AGENTS[id], words: `the ${CREATURES[id]} (${AGENTS[id]})` }
+}
 
 /** The database refuses a longer name. */
 export const COMPUTER_NAME_MAX = 60
@@ -44,6 +55,8 @@ export type SaveDraftRequest = {
   baseVersion: number | null
   headline: string
   body: string
+  /** The agent saving it. The server keeps the first one: who started a post never changes. */
+  agent?: Agent
 }
 export type Marked = PrivateThing & { field: 'headline' | 'body' }
 export type SaveDraftReply = { id: string; version: number; url: string; marked: Marked[] }

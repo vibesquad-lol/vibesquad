@@ -106,7 +106,7 @@ export async function stopDesk(): Promise<string[]> {
   // It doesn't answer. The number can be another program's by now, so only its own name makes it ours to stop.
   const { ok, stdout } = run('ps', ['-ww', '-o', 'args=', '-p', String(desk.pid)], { timeout: 5000 })
   if (!ok && isRunning(desk.pid)) {
-    return [`Maybe a small VibeSquad program that doesn't answer, as process ${desk.pid}. It couldn't be checked, so it was left alone. ` +
+    return [`Maybe a small vibesquad program that doesn't answer, as process ${desk.pid}. It couldn't be checked, so it was left alone. ` +
       'It stops when this computer restarts.']
   }
   if (!stdout.includes(` desk ${desk.name}`)) return []

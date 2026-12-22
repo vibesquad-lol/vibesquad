@@ -2,7 +2,7 @@ import { accessSync, chmodSync, constants, lstatSync, mkdirSync, readdirSync, rm
 import { join } from 'node:path'
 import { homeFolder, listFolder, places, Problem, show, versionIn } from './places.ts'
 
-// What in ~/.vibesquad is VibeSquad's. Nothing is deleted, replaced or changed in a folder without the marker file, and
+// What in ~/.vibesquad is vibesquad's. Nothing is deleted, replaced or changed in a folder without the marker file, and
 // with it only the names below are.
 
 type Kind = 'file' | 'folder' | 'link' | 'nothing' | 'something else'
@@ -25,12 +25,12 @@ export const PROJECT = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 /** A key file is named after the address its key is for. keys.ts makes them, and only for these addresses. */
 const KEY_FILE = /^(127\.0\.0\.1(_\d{1,5})?|[a-z0-9]+\.supabase\.co)(\.new)?$/
 
-/** The folders where only some names are VibeSquad's. */
+/** The folders where only some names are vibesquad's. */
 const SHARED = ['bin', 'versions', 'projects', 'keys'] as const
 type Shared = (typeof SHARED)[number]
 const isShared = (name: string): name is Shared => (SHARED as readonly string[]).includes(name)
 
-/** The kind of thing VibeSquad makes under this name, in the folder itself or in one of the folders in it. */
+/** The kind of thing vibesquad makes under this name, in the folder itself or in one of the folders in it. */
 function kindWeMake(name: string, inside: '' | Shared = ''): Kind | undefined {
   if (name === FINDER) return 'file'
   if (inside === 'projects') return PROJECT.test(name) ? 'folder' : undefined
@@ -43,7 +43,7 @@ function kindWeMake(name: string, inside: '' | Shared = ''): Kind | undefined {
 }
 
 /**
- * What VibeSquad made in one of its folders. Nothing when that folder is a link: what it goes to is someone else's, whatever
+ * What vibesquad made in one of its folders. Nothing when that folder is a link: what it goes to is someone else's, whatever
  * the names in it are. Use this, and not `listFolder`, for anything that is deleted or believed.
  */
 export function listOurs(inside: Shared): string[] {
@@ -52,7 +52,7 @@ export function listOurs(inside: Shared): string[] {
   return listFolder(folder).filter((name) => kindOf(join(folder, name)) === kindWeMake(name, inside))
 }
 
-/** `theirs` is all that VibeSquad didn't make. `inTheWay` is the part of it with a name that VibeSquad needs. */
+/** `theirs` is all that vibesquad didn't make. `inTheWay` is the part of it with a name that vibesquad needs. */
 function sort(home: string) {
   const theirs: string[] = []
   const inTheWay: string[] = []
@@ -88,16 +88,16 @@ export const installedVersion = () => (homeState() === 'ours' ? versionIn(places
 function refuseTheirs(): void {
   const home = homeFolder()
   if (homeState(home) !== 'not ours') return
-  throw new Problem(`There is already something else at ${show(home)}, so VibeSquad left it alone. Move it, then run this again.`)
+  throw new Problem(`There is already something else at ${show(home)}, so vibesquad left it alone. Move it, then run this again.`)
 }
 
-/** Stops when something that isn't VibeSquad's is where it would go. */
+/** Stops when something that isn't vibesquad's is where it would go. */
 export function checkHomeFolder(): void {
   refuseTheirs()
   const home = homeFolder()
   const [first] = homeState(home) === 'ours' ? sort(home).inTheWay : []
   if (first) {
-    throw new Problem(`There is something at ${show(join(home, first))} that VibeSquad didn't put there. Move it, then run this again.`)
+    throw new Problem(`There is something at ${show(join(home, first))} that vibesquad didn't put there. Move it, then run this again.`)
   }
 }
 
@@ -107,20 +107,20 @@ export function makeHomeFolder(): boolean {
   return mkdirSync(homeFolder(), { recursive: true, mode: 0o700 }) !== undefined
 }
 
-/** Marks the folder as VibeSquad's. Returns false when it already was. */
+/** Marks the folder as vibesquad's. Returns false when it already was. */
 export function markHomeFolder(): boolean {
   refuseTheirs()
   const home = homeFolder()
   if (homeState(home) === 'ours') return false
   if (statSync(home).mode & 0o077) chmodSync(home, 0o700)
-  writeFileSync(places.marker(), "VibeSquad made this folder. Please don't put your own things in it.\n", { mode: 0o600 })
+  writeFileSync(places.marker(), "vibesquad made this folder. Please don't put your own things in it.\n", { mode: 0o600 })
   return true
 }
 
 const launcherCommand = () => `${show(places.launcher())} uninstall`
 
 /**
- * Deletes what VibeSquad made, and leaves the lock and the folder. Returns a line for each thing that is still there. The
+ * Deletes what vibesquad made, and leaves the lock and the folder. Returns a line for each thing that is still there. The
  * launcher and one copy of the program go last, so this can be run again when it is stopped.
  */
 export function emptyHomeFolder(): string[] {
@@ -161,7 +161,7 @@ export function emptyHomeFolder(): string[] {
     remove('bin')
   }
   const { theirs } = sort(home)
-  if (theirs.length) left.push(`${show(home)}, because it has things in it that aren't VibeSquad's: ${theirs.map(show).join(', ')}`)
+  if (theirs.length) left.push(`${show(home)}, because it has things in it that aren't vibesquad's: ${theirs.map(show).join(', ')}`)
   // Without its marker the folder is theirs.
   if (left.length === (theirs.length ? 1 : 0)) remove(MARKER)
   return left

@@ -1,0 +1,11 @@
+{
+  "vibesquad": {
+    "Stop": [
+      {
+        "type": "command",
+        "timeout": 10,
+        "command": "[ -x \"$HOME/.vibesquad/bin/vibesquad\" ] && \"$HOME/.vibesquad/bin/vibesquad\" hook Stop 2>/dev/null || echo '{}'"
+      }
+    ]
+  }
+}

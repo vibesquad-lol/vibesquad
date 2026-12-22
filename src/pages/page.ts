@@ -1,3 +1,4 @@
+import { agentOf } from '@vibesquad/core'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -16,7 +17,8 @@ const load = () => ({
   style: `${read('stage.css').toString('utf8')}\n${common({ medium: inline('medium.ttf', 'font/ttf'), bold: inline('bold.ttf', 'font/ttf'), heavy: inline('heavy.ttf', 'font/ttf') })}`,
   mark: read('mark.svg').toString('utf8').replace('<svg ', '<svg width="44" height="44" ').replace(/ role="img" aria-label="[^"]*"/, ' aria-hidden="true"'),
   icon: inline('icon.svg', 'image/svg+xml'),
-  crab: inline('crab.webp', 'image/webp'),
+  /** Each agent's creature, as CREATURES names it. */
+  creatures: { crab: inline('crab.webp', 'image/webp'), apple: inline('apple.webp', 'image/webp') },
 })
 let assets: ReturnType<typeof load> | undefined
 /** All at once at the start: an update or an uninstall can take the folder away while the desk runs. */
@@ -53,11 +55,16 @@ ${refresh ? '<meta http-equiv="refresh" content="1">\n' : ''}<title>${title} · 
   }
 }
 
-/** White on pink, with the crab, for a page that only has something to say. */
-export const pinkPage = ({ headline, text, more = '', refresh }: { headline: string; text: string; more?: string; refresh?: boolean }) => page({
-  title: escape(headline), isPink: true, refresh,
-  main: `<h1>${escape(headline)}</h1>\n<p class="lead">${escape(text)}</p>${more}\n<img class="crab" alt="The crab (Claude Code)" src="${loadAssets().crab}">`,
-})
+/** White on pink, with the creature of the agent that asked, for a page that only has something to say. */
+export const pinkPage = ({ headline, text, more = '', refresh, agent }: {
+  headline: string; text?: string; more?: string; refresh?: boolean; agent?: string
+}) => {
+  const { creature, name } = agentOf(agent)
+  return page({
+    title: escape(headline), isPink: true, refresh,
+    main: `<h1>${escape(headline)}</h1>${text ? `\n<p class="lead">${escape(text)}</p>` : ''}${more}\n<img class="creature" alt="The ${creature} (${name})" src="${loadAssets().creatures[creature]}">`,
+  })
+}
 
 const common = (fonts: { medium: string; bold: string; heavy: string }) => {
   const { color, font, stage, tap } = theme
@@ -73,18 +80,18 @@ h1{margin:0;font:42px/45px ${font.heavy};letter-spacing:-.6px;text-wrap:balance}
 .lead a{display:inline-block;padding:8px 0;font-family:${font.bold};color:inherit}
 .pink{background:${color.pink};color:${color.white}}
 .pink h1{max-width:800px}
-.crab{display:block;height:190px;margin-top:36px}
+.creature{display:block;height:190px;margin-top:36px}
 .button{display:inline-flex;align-items:center;min-height:${tap.min + 4}px;margin-top:24px;padding:0 20px;border-radius:10px;background:${color.yellow};color:${color.plum};font:18px ${font.bold};text-decoration:none}
 .button:hover,.button:focus-visible{text-decoration:underline}
 .button:focus-visible{outline:3px solid ${color.white};outline-offset:3px}
 .draft{max-width:660px;margin:0 auto}
 .draft .lead{margin-bottom:24px}
-.post-card{margin-bottom:24px}
+.post-card{margin-bottom:40px}
 .post-title{font-family:${font.heavy}}
 .post-byline{color:${stage.byline}}
 .post-byline b{color:${color.plum}}
+.post-byline-block{grid-template-columns:minmax(0,1fr)}
 [data-post-stage],[data-board-slot]{position:relative;display:flex;flex-direction:column}
-.floor{position:absolute;bottom:0;width:100%;height:10%}
 .picture-board img{outline-color:${color.ink}}
 .picture-fallback{background:${color.white};color:${color.ink}}
 .position{position:absolute;top:8px;z-index:2;padding:8px 12px;border-radius:10px;background:${color.white};color:${color.ink};font:16px/1.4 ${font.bold}}
@@ -92,9 +99,14 @@ h1{margin:0;font:42px/45px ${font.heavy};letter-spacing:-.6px;text-wrap:balance}
 .words-board-text{font-family:${font.heavy}}
 .alone [data-board-slot]{min-height:0;padding-bottom:5cqw}
 .picture{margin:0 0 24px}
-figcaption{margin-top:8px}
+.picture-fallback .missing{color:${stage.byline};font-size:16px}
+.described{margin:40px 0 32px;padding:14px 16px 2px;border-radius:10px;background:${theme.wash};color:${stage.byline};font-size:16px}
+.described h2{margin:0;font:16px/1.4 ${font.bold}}
+.described p{margin:2px 0 12px}
+.described .said{color:${color.plum}}
+.described .hint{margin-top:4px}
 mark{border-radius:4px;background:${color.yellow};color:${color.ink};box-shadow:0 0 0 2px ${color.yellow}}
 .note{margin:0 0 24px;padding:14px 16px;border:2px solid ${color.plum};border-radius:10px}
-.version{color:${stage.byline}}
-h2.small{margin:32px 0 12px;font:28px/1.12 ${font.heavy};letter-spacing:-.015em}`
+.after,.version{color:${stage.byline};font-size:16px}
+h2.small{margin:32px 0 12px;font:16px/1.4 ${font.bold};color:${stage.byline}}`
 }

@@ -2,7 +2,10 @@
   "mcpServers": {
     "vibesquad": {
       "command": "${HOME}/.vibesquad/bin/vibesquad",
-      "args": ["mcp"]
+      "args": ["mcp"],
+      "env": {
+        "VIBESQUAD_AGENT": "claude_code"
+      }
     }
   }
 }

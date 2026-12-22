@@ -40,22 +40,22 @@ export type Tool = {
 
 export const tools: Tool[] = [
   {
-    name: 'get_status', command: 'status', title: 'See the VibeSquad draft', opensWorld: false, isPrivate: true,
-    description: 'Shows which VibeSquad project this folder is, whether this computer is connected to the maker’s account, saved notes, and ' +
+    name: 'get_status', command: 'status', title: 'See the vibesquad draft', opensWorld: false, isPrivate: true,
+    description: 'Shows which vibesquad project this folder is, whether this computer is connected to the maker’s account, saved notes, and ' +
       'the newest draft as it is now, with anything the maker changed in it. It asks the site first. Nothing is sent to it.',
     takes: {}, run: (_args, folder) => getStatus(folder),
   },
   {
-    name: 'setup_project', command: 'project', title: 'Set up a VibeSquad project', opensWorld: false, isPrivate: false,
-    description: 'Says which VibeSquad project this folder is, and makes the project if it’s new. It keeps its address on VibeSquad. ' +
-      'Only the maker sees a project made this way, until they post about it or open it on VibeSquad. Then others see its name, description and link ' +
+    name: 'setup_project', command: 'project', title: 'Set up a vibesquad project', opensWorld: false, isPrivate: false,
+    description: 'Says which vibesquad project this folder is, and makes the project if it’s new. It keeps its address on vibesquad. ' +
+      'Only the maker sees a project made this way, until they post about it or open it on vibesquad. Then others see its name, description and link ' +
       'too, so ask the maker if they are right before you call this, unless the maker already gave them to you. The name of a project they ' +
       'already have connects this folder to that one.',
     takes: {
       'name*': 'What the maker calls it, at most 60 characters',
       description: 'What it is, in a few plain words, at most 280 characters',
       link: 'A public web address where people can try it',
-      address: 'The last part of its address on VibeSquad, like plant-parole. Only needed when you were told the address is taken',
+      address: 'The last part of its address on vibesquad, like plant-parole. Only needed when you were told the address is taken',
     },
     run: setupProject,
   },
@@ -65,7 +65,7 @@ export const tools: Tool[] = [
     takes: { 'text*': 'The note, at most 1000 characters' }, run: saveNote,
   },
   {
-    name: 'preview_draft', command: 'preview', title: 'Write the VibeSquad draft', opensWorld: false, isPrivate: true,
+    name: 'preview_draft', command: 'preview', title: 'Write the vibesquad draft', opensWorld: false, isPrivate: true,
     description: 'Saves the words of today’s draft and gives a private page that shows it. Nobody else can see a draft. Until the maker ' +
       'connects this computer it isn’t sent anywhere; after that it’s saved to their account. To change a draft, give the version you last saw.',
     takes: {
@@ -96,7 +96,7 @@ export const tools: Tool[] = [
 ]
 
 /**
- * Only what stays private is under `draft`. With "don't ask again", Claude Code can save a rule for every command that starts
+ * Only what stays private is under `draft`. With "don't ask again", an agent can save a rule for every command that starts
  * the same, and making a project or opening a page to post always has to ask.
  */
 export const commandOf = ({ command, isPrivate }: Tool) => (isPrivate ? `draft ${command}` : command)

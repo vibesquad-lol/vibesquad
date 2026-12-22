@@ -145,10 +145,10 @@ export async function runDesk(name: string, follows: boolean): Promise<void> {
     if (!cookie && !isTheirs(request, link)) {
       if (!isWaiting) return notTheirs(response, link)
       await dropShared(link)
-      return send(response, 410, twoBrowsersPage())
+      return send(response, 410, twoBrowsersPage(link.agent, !link.project))
     }
     if (!isWaiting) return redirect(response, `/connected/${page}`)
-    if (!cookie && !isJustOpened(link)) return send(response, 410, openedBeforePage())
+    if (!cookie && !isJustOpened(link)) return send(response, 410, openedBeforePage(link.agent, !link.project))
     redirect(response, connectPage(link, port), cookie)
   }
 
@@ -156,11 +156,11 @@ export async function runDesk(name: string, follows: boolean): Promise<void> {
   function isEnded(response: ServerResponse, link: Link): boolean {
     const isTooOld = link.status === 'waiting' && isOld(link) && !jobs.has(link.state)
     const page = link.status === 'dropped' ? newerLinkPage : link.status === 'shared' ? twoBrowsersPage : isTooOld ? oldLinkPage : undefined
-    if (page) send(response, 410, page())
+    if (page) send(response, 410, page(link.agent, !link.project))
     return !!page
   }
 
-  const notTheirs = (response: ServerResponse, { status }: Link) => send(response, 403, (status === 'done' ? connectedAlreadyPage : otherBrowserPage)())
+  const notTheirs = (response: ServerResponse, { status, agent }: Link) => send(response, 403, (status === 'done' ? connectedAlreadyPage : otherBrowserPage)(agent))
 
   /** The browser comes back from the Connect page. */
   function connected(request: IncomingMessage, response: ServerResponse, query: URLSearchParams): void {
@@ -188,9 +188,9 @@ export async function runDesk(name: string, follows: boolean): Promise<void> {
     // The desk can have been started again in the middle of it.
     if (link.status === 'working' || (again && canPass(link.why))) start(link)
     if (again) return redirect(response, `/connected/${page}`)
-    if (jobs.has(link.state)) return send(response, 200, workingPage())
-    if (isOver(link.why)) return send(response, 410, oldLinkPage())
-    send(response, 200, failedPage(link.why!, `/connected/${page}/again`))
+    if (jobs.has(link.state)) return send(response, 200, workingPage(link.agent, !link.project))
+    if (isOver(link.why)) return send(response, 410, oldLinkPage(link.agent, !link.project))
+    send(response, 200, failedPage(link.why!, `/connected/${page}/again`, link.agent, !link.project))
   }
 
   /** Does the work once, however often the page is loaded. */

@@ -36,11 +36,11 @@ export function homeFolder(): string {
 }
 
 // A new name here also goes in folder.ts, which knows what uninstall may delete.
-/** What anyone can type, in any folder, to set VibeSquad up, update it or put it right. */
+/** What anyone can type, in any folder, to set vibesquad up, update it or put it right. */
 export const GET_IT = 'npx vibesquad.lol'
 
 export const places = {
-  /** Says that VibeSquad made this folder. */
+  /** Says that vibesquad made this folder. */
   marker: () => join(homeFolder(), '.made-by-vibesquad'),
   launcher: () => join(homeFolder(), 'bin', 'vibesquad'),
   versions: () => join(homeFolder(), 'versions'),

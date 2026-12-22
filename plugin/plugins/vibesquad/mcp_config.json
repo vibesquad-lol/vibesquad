@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "vibesquad": {
+      "command": "/bin/sh",
+      "args": ["-c", "exec ~/.vibesquad/bin/vibesquad mcp"],
+      "env": {
+        "VIBESQUAD_AGENT": "antigravity"
+      }
+    }
+  }
+}

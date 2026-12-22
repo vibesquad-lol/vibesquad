@@ -1,11 +1,11 @@
-The crab (crab.webp), the logo (mark.svg) and the app icon (icon.svg) in the package's dist/assets folder are VibeSquad's
-own. In the source repo they are site/assets/crew/crab.webp, docs/brand/logo/mark-white.svg and
-docs/brand/logo/app-icon.svg.
+The crab (crab.webp), the apple (apple.webp), the logo (mark.svg) and the app icon (icon.svg) in the package's dist/assets
+folder are vibesquad's own. In the source repo they are site/assets/crew/crab.webp, site/assets/crew/apple.webp,
+docs/brand/logo/mark-white.svg and docs/brand/logo/app-icon.svg.
 
 © 2026 Fixie Labs LLC. All rights reserved.
 
 The MIT license of this package doesn't cover them. You may copy them only as a part of this package, or of its source
-repo or a fork of it, unchanged. That includes all that npm and VibeSquad's setup do with it: downloading it, keeping
+repo or a fork of it, unchanged. That includes all that npm and vibesquad's setup do with it: downloading it, keeping
 copies, installing it and using it.
 
 The fonts in the package's dist/assets folder have a license of their own, in LICENSE_FONT.

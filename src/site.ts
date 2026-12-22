@@ -5,6 +5,7 @@ import {
 } from '@vibesquad/core'
 import { readFileSync } from 'node:fs'
 import { askSite, isConnected, upload } from './api.ts'
+import { connectingAgent } from './connect.ts'
 import { deleteFile, type Draft, fingerprint, keepNotSent, notSentWith, ownPicture, type Picture, sameWords, saveDraft, startOver, today } from './drafts.ts'
 import { apiAddress, siteAddress } from './places.ts'
 import { allProjects, noteMode, onSite, type Project, projectPath, readProject, saveProject } from './projects.ts'
@@ -168,7 +169,7 @@ async function sendWords(project: Project, draft: Draft, save: () => void): Prom
   // After a try without an answer, `look` has just said that it didn't arrive.
   if (!draft.site) draft.day = today()
   save()
-  const request = { project: id, day: draft.day, draft: draft.id, ...words }
+  const request = { project: id, day: draft.day, draft: draft.id, ...words, agent: draft.agent ?? connectingAgent() }
   let saved: SaveDraftReply
   try {
     saved = await askSite<SaveDraftReply>('PUT', computerRoutes.drafts, { ...request, baseVersion: draft.site?.version ?? null })

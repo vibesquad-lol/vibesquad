@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { chmodSync, mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { hasVisible, findPrivateThings, type PictureType, POST, type PrivateThing } from '@vibesquad/core'
+import { type Agent, hasVisible, findPrivateThings, type PictureType, POST, type PrivateThing } from '@vibesquad/core'
+import { connectingAgent } from './connect.ts'
 import { readJson, writeJson, writePrivate } from './files.ts'
 import { kindOf } from './folder.ts'
 import { listFolder, apiAddress } from './places.ts'
@@ -39,6 +40,8 @@ export type Draft = Words & {
   id: string
   /** The date on this computer when it first went up, or when it was started. */
   day: string
+  /** The agent that started it. Not there in a draft from before drafts named theirs. */
+  agent?: Agent
   pictures: Picture[]
   /** Pictures the site may still have. */
   removed: string[]
@@ -63,7 +66,7 @@ export function today(): string {
 }
 
 export const newDraft = (words: Words): Draft => ({
-  id: randomUUID(), day: today(), ...words, pictures: [], removed: [], tried: [],
+  id: randomUUID(), day: today(), agent: connectingAgent(), ...words, pictures: [], removed: [], tried: [],
 })
 
 // draft.json means "never sent". Once the site has a draft it is in sent.json, and stays there

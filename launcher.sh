@@ -1,5 +1,5 @@
 #!/bin/sh
-# Runs the VibeSquad helper with a Node that is new enough. It remembers the one it found and looks again if that one is
+# Runs the vibesquad helper with a Node that is new enough. It remembers the one it found and looks again if that one is
 # gone or no longer starts. Claude Code runs this for every hook, so a hook never says a word or fails when something
 # here is missing.
 
@@ -115,7 +115,7 @@ case $home in
   /*/.vibesquad) ;;
   *)
     [ "${1-}" != hook ] || exit 0
-    echo "This has to be in a folder named .vibesquad. To put VibeSquad back, run: npx vibesquad.lol" >&2
+    echo "This has to be in a folder named .vibesquad. To put vibesquad back, run: npx vibesquad.lol" >&2
     exit 1 ;;
 esac
 export VIBESQUAD_HOME="$home"
@@ -163,9 +163,8 @@ if [ "${1-}" = hook ]; then
   exit 0
 fi
 
-# What is still in Claude Code. An uninstall goes on without it when Claude Code refuses, so this can't be taken for granted.
-left_in_claude() (
-  # Not from a project, and without a project's own programs, as in run.ts.
+# Runs an agent's command, not from a project, and without a project's own programs, as in run.ts.
+agent() (
   cd "${HOME:-/}" 2>/dev/null || cd /
   trusted=
   set -f
@@ -175,28 +174,48 @@ left_in_claude() (
   done
   PATH=$trusted/usr/bin:/bin
   export PATH
-  if ! plugins=$(claude plugin list --json </dev/null 2>/dev/null) ||
-    ! marketplaces=$(claude plugin marketplace list --json </dev/null 2>/dev/null); then
-    echo "The plugin in Claude Code, because Claude Code didn't answer. To remove it, run: claude plugin marketplace remove vibesquad"
-    exit
-  fi
-  case $plugins in */.vibesquad/current/plugin/*)
-    echo "The plugin in Claude Code. To remove it, run: claude plugin uninstall vibesquad@vibesquad" ;;
-  esac
-  case $marketplaces in */.vibesquad/current/plugin\"*)
-    echo "Its entry in Claude Code's plugin marketplaces. To remove it, run: claude plugin marketplace remove vibesquad" ;;
-  esac
+  "$@" </dev/null 2>/dev/null
 )
+
+# True when an agent's command answers --version with a version, as in claude.ts and antigravity.ts.
+is_there() {
+  { version=$(agent "$1" --version); } 2>/dev/null || return 1
+  case $version in *[0-9].[0-9]*) ;; *) return 1 ;; esac
+}
+
+# What is still in the agents. An uninstall goes on without an agent that refuses, so this can't be taken for granted. As in
+# uninstall.ts, an agent that isn't there has nothing in it, unless Claude Code keeps a copy of ours in its folder.
+left_in_agents() {
+  claude_copy=${CLAUDE_CONFIG_DIR:-${HOME-}/.claude}/plugins/cache/vibesquad
+  if plugins=$(agent claude plugin list --json) && marketplaces=$(agent claude plugin marketplace list --json); then
+    case $plugins in */.vibesquad/current/plugin/*)
+      echo "The plugin in Claude Code. To remove it, run: claude plugin uninstall vibesquad@vibesquad" ;;
+    esac
+    case $marketplaces in */.vibesquad/current/plugin\"*)
+      echo "Its entry in Claude Code's plugin marketplaces. To remove it, run: claude plugin marketplace remove vibesquad" ;;
+    esac
+  elif is_there claude || [ -e "$claude_copy" ] || [ -L "$claude_copy" ]; then
+    echo "The plugin in Claude Code, because Claude Code didn't answer. To remove it, run: claude plugin marketplace remove vibesquad"
+  fi
+  is_there agy || return 0
+  if ! in_agy=$(agent agy plugin list --json); then
+    echo "The plugin in Antigravity. To remove it, run: agy plugin uninstall vibesquad"
+    return 0
+  fi
+  case $in_agy in *'"name": "vibesquad"'*)
+    echo "The plugin in Antigravity. To remove it, run: agy plugin uninstall vibesquad" ;;
+  esac
+}
 
 # An uninstall that was stopped near its end has only these left. Folders are removed only when they are empty, and nothing
 # is deleted through a link.
 finish_uninstall() {
   owner=$(readlink "$home/setup.lock" 2>/dev/null)
   if [ -n "$owner" ] && kill -0 "$owner" 2>/dev/null; then
-    echo "VibeSquad is being set up or removed in another window. When that is done, run this again." >&2
+    echo "vibesquad is being set up or removed in another window. When that is done, run this again." >&2
     exit 1
   fi
-  in_claude=$(left_in_claude)
+  in_agents=$(left_in_agents)
   [ -L "$home/versions" ] || rmdir "${home:?}"/versions/[0-9]*.[0-9]*.[0-9]* "${home:?}/versions" 2>/dev/null
   for name in current node setup.lock; do
     [ ! -L "$home/$name" ] || rm -f "${home:?}/$name"
@@ -208,13 +227,15 @@ finish_uninstall() {
   rm -f "${marker:?}"
   [ -L "$home" ] || rmdir "${home:?}" 2>/dev/null
   left=$(ls -A "$home" 2>/dev/null)
-  if [ -n "$in_claude$left" ]; then
-    echo "Most of VibeSquad is gone. This is left:"
-    [ -z "$in_claude" ] || printf '\n%s\n' "$in_claude"
-    [ -z "$left" ] || printf '\nIn %s, because VibeSquad did not put it there:\n%s\n' "$home" "$left"
+  if [ -n "$in_agents$left" ]; then
+    echo "Most of vibesquad is gone. This is left:"
+    [ -z "$in_agents" ] || printf '\n%s\n' "$in_agents"
+    [ -z "$left" ] || printf '\nIn %s, because vibesquad did not put it there:\n%s\n' "$home" "$left"
     exit 1
   fi
-  echo "VibeSquad is off this computer. Restart Claude Code to finish."
+  echo "vibesquad is off this computer."
+  if is_there claude; then echo "If Claude Code is open, type /reload-plugins in it."; fi
+  if is_there agy; then echo "If Antigravity is open, quit it and start it again."; fi
   exit 0
 }
 
@@ -225,7 +246,7 @@ if [ -z "$app" ]; then
   if [ "${1-}" = uninstall ] && [ -f "$marker" ] && [ ! -L "$marker" ] && is_gone projects && is_gone keys && is_gone log; then
     finish_uninstall
   fi
-  echo "Part of VibeSquad is missing. To put it back, run: npx vibesquad.lol" >&2
+  echo "Part of vibesquad is missing. To put it back, run: npx vibesquad.lol" >&2
   exit 1
 fi
 if starts "$home/node"; then
@@ -233,7 +254,7 @@ if starts "$home/node"; then
 elif try_path || try_usual_places; then
   remember
 else
-  echo "VibeSquad needs Node $needed or newer, and couldn't find it. Get it from https://nodejs.org, then try again." >&2
+  echo "vibesquad needs Node $needed or newer, and couldn't find it. Get it from https://nodejs.org, then try again." >&2
   exit 1
 fi
 PATH=$given_path

@@ -11,6 +11,8 @@ import { build } from '../build.ts'
 
 /** The line that Claude Code runs when a turn ends. */
 export const hookLine: string = JSON.parse(readFileSync(new URL('../plugin/plugins/vibesquad/hooks/hooks.json', import.meta.url), 'utf8')).hooks.Stop[0].hooks[0].command
+/** The line that Antigravity runs when a turn ends. */
+export const HOOK_ANTIGRAVITY: string = JSON.parse(readFileSync(new URL('../plugin/plugins/vibesquad/hooks.json', import.meta.url), 'utf8')).vibesquad.Stop[0].command
 
 const standIns = fileURLToPath(new URL('stand-ins/', import.meta.url))
 const program = (path: string, text: string) => writeFileSync(path, text, { mode: 0o755 })
@@ -73,7 +75,7 @@ export function fakeNode(path: string, version: string, works: boolean | string 
 }
 
 /** Settings of whoever runs the tests that would change what the helper or its launcher does. GitHub's computers have some. */
-const THEIRS = /^(NVM|VOLTA|FNM|XDG|HOMEBREW|NODE|npm|VIBESQUAD|CLAUDE|GIT|SSL|OPENSSL)_|^CLAUDECODE$|_proxy$/i
+const THEIRS = /^(NVM|VOLTA|FNM|XDG|HOMEBREW|NODE|npm|VIBESQUAD|CLAUDE|GEMINI|ANTIGRAVITY|GIT|SSL|OPENSSL)_|^CLAUDECODE$|_proxy$/i
 
 /** For calling the helper's code in the test's own process. Give it `vi.stubEnv`; `vi.unstubAllEnvs()` ends it. */
 export function liveIn({ env, root }: Pick<Home, 'env' | 'root'>, stubEnv: (name: string, value: string | undefined) => unknown): void {
@@ -88,8 +90,12 @@ export function checkStandIns(env: NodeJS.ProcessEnv, root: string): void {
     const folder = env[name]
     if (folder !== undefined && !folder.startsWith(`${root}/`)) throw new Error(`${name} is not a temporary folder.`)
   }
+  // Antigravity's folders are in ~/.gemini, and a setting like these could move them somewhere real.
+  for (const [name, folder] of Object.entries(env)) {
+    if (/^(GEMINI|ANTIGRAVITY)_/i.test(name) && folder?.startsWith('/') && !folder.startsWith(`${root}/`)) throw new Error(`${name} is not a temporary folder.`)
+  }
   if (env.VIBESQUAD_KEY_STORE !== 'file') throw new Error('This test would use the real keychain.')
-  for (const name of ['claude', 'npm', 'open', 'xdg-open']) {
+  for (const name of ['claude', 'agy', 'npm', 'open', 'xdg-open']) {
     const first = (env.PATH ?? '').split(delimiter).map((folder) => join(folder, name)).find(canRun)
     if (first && !first.startsWith(`${root}/`)) throw new Error(`This test would run the real ${name}.`)
   }
@@ -117,7 +123,7 @@ export function git(...args: string[]): string {
   return execFileSync('git', args, { encoding: 'utf8', env, stdio: ['ignore', 'pipe', 'pipe'] })
 }
 
-/** A temporary home, with an awkward name, where `claude`, `npm` and `security` are stand-ins. */
+/** A temporary home, with an awkward name, where `claude`, `agy`, `npm` and `security` are stand-ins. */
 export function makeHome() {
   const root = temporaryFolder()
   const home = join(root, `it's a "nice" $HOME`)
@@ -125,7 +131,7 @@ export function makeHome() {
   const withoutNode = join(root, 'without node')
   const standIn = join(root, 'stand-in')
   for (const folder of [home, bin, withoutNode, join(standIn, 'switches')]) mkdirSync(folder, { recursive: true })
-  for (const name of ['claude', 'npm', 'security', 'open', 'xdg-open']) {
+  for (const name of ['claude', 'agy', 'npm', 'security', 'open', 'xdg-open']) {
     const text = readFileSync(join(standIns, `${name.replace('xdg-', '')}.cjs`), 'utf8').replace("'RECORD'", JSON.stringify(join(standIns, 'record.cjs')))
     for (const folder of [bin, withoutNode]) program(join(folder, name), `#!${process.execPath}\n${text}`)
   }
@@ -149,9 +155,10 @@ case "$2" in desk) env >"$STAND_IN/desk-environment" ;; esac
     npm_config_cache: join(root, 'npm-cache'),
   }
   const vibesquad = join(home, '.vibesquad')
+  const agyHome = join(home, '.gemini')
 
   return {
-    root, home, bin, node, env, vibesquad,
+    root, home, bin, node, env, vibesquad, agyHome,
     launcher: join(vibesquad, 'bin', 'vibesquad'),
     security: join(bin, 'security'),
     /** A PATH with the stand-ins and no Node. */
@@ -205,6 +212,14 @@ case "$2" in desk) env >"$STAND_IN/desk-environment" ;; esac
       return this.calls('claude').filter(({ args }) => args[0] === 'plugin' && !args.includes('list'))
         .map(({ args }) => args.slice(1).join(' '))
     },
+    /** What was changed in Antigravity, in order. */
+    agyChanges(): string[] {
+      return this.calls('agy').filter(({ args }) => args[0] === 'plugin' && args[1] !== 'list').map(({ args }) => args.slice(1).join(' '))
+    },
+    /** Antigravity's plugins, as `agy plugin list --json` shows them. */
+    agyPlugins(): { name: string; enabled: boolean; version: string; source: string; path: string }[] {
+      return JSON.parse(execFileSync(join(bin, 'agy'), ['plugin', 'list', '--json'], { env, encoding: 'utf8' }))
+    },
     claudeLists(): { marketplaces: { name: string; path: string }[]; plugins: { id: string; version: string; enabled: boolean }[] } {
       const file = join(home, '.claude/plugins/lists.json')
       return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { marketplaces: [], plugins: [] }
@@ -217,6 +232,15 @@ case "$2" in desk) env >"$STAND_IN/desk-environment" ;; esac
   }
 }
 export type Home = ReturnType<typeof makeHome>
+
+/** The text of every file under a folder. Links are not followed. */
+export function allFileTexts(folder: string): string[] {
+  return readdirSync(folder).flatMap((name) => {
+    const path = join(folder, name)
+    const stat = lstatSync(path)
+    return stat.isDirectory() ? allFileTexts(path) : stat.isFile() ? [readFileSync(path, 'utf8')] : []
+  })
+}
 
 /** Every file, folder and link under a folder: its kind, its mode, and what is in it. */
 export function listing(folder: string): Record<string, string> {

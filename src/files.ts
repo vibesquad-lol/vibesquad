@@ -22,7 +22,7 @@ export function writePrivate(path: string, contents: string | Uint8Array): void 
   // Also so that a program that is still running can't bring the folder back after an uninstall.
   if (homeState() !== 'ours') throw refusal('not_set_up')
   if (!['nothing', 'file'].includes(kindOf(path))) {
-    throw new Problem(`There is something at ${show(path)} that VibeSquad didn't put there. Move it, then try again.`)
+    throw new Problem(`There is something at ${show(path)} that vibesquad didn't put there. Move it, then try again.`)
   }
   rmSync(`${path}.new`, { force: true })
   writeFileSync(`${path}.new`, contents, { mode: 0o600, flag: 'wx' })
