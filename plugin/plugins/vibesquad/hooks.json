@@ -1,5 +1,24 @@
 {
   "vibesquad": {
+    "PostToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 10,
+            "command": "input=$(cat 2>/dev/null); case \"$input\" in *git*) case \"$input\" in *push*) [ ! -x \"$HOME/.vibesquad/bin/vibesquad\" ] || printf '%s' \"$input\" | \"$HOME/.vibesquad/bin/vibesquad\" hook PostToolUse >/dev/null 2>&1 ;; esac ;; esac; echo '{}'"
+          }
+        ]
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "timeout": 10,
+        "command": "[ -e \"$HOME/.vibesquad/news.json\" ] && [ -x \"$HOME/.vibesquad/bin/vibesquad\" ] && \"$HOME/.vibesquad/bin/vibesquad\" hook PreInvocation 2>/dev/null || echo '{}'"
+      }
+    ],
     "Stop": [
       {
         "type": "command",

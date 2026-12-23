@@ -4,7 +4,7 @@ import {
   type StartMediaReply, toSlug,
 } from '@vibesquad/core'
 import { readFileSync } from 'node:fs'
-import { askSite, isConnected, upload } from './api.ts'
+import { type AskOptions, askSite, isConnected, upload } from './api.ts'
 import { connectingAgent } from './connect.ts'
 import { deleteFile, type Draft, fingerprint, keepNotSent, notSentWith, ownPicture, type Picture, rememberPosted, sameWords, saveDraft, startOver, today } from './drafts.ts'
 import { apiAddress, siteAddress } from './places.ts'
@@ -80,7 +80,7 @@ export async function sync(project: Project, draft: Draft, { adopt = true, looke
 /** Another computer started today's draft, and a project has one a day. */
 async function goOnWith(id: string, project: Project, mine: Draft): Promise<Synced> {
   const draft: Draft = { ...mine, id, tried: [], removed: [], pictures: [], site: blank(project) }
-  const theirs = await read(id)
+  const theirs = await readSite(id)
   if (!theirs) throw refusal('draft_changed')
   draft.headline = draft.body = ''
   take(project, draft, theirs, () => {})
@@ -98,9 +98,9 @@ const blank = (project: Project): NonNullable<Draft['site']> => ({
 })
 
 /** Null when the site doesn't have it, or not any more. */
-async function read(id: string): Promise<DraftReply | null> {
+export async function readSite(id: string, options?: AskOptions): Promise<DraftReply | null> {
   try {
-    return await askSite<DraftReply>('GET', computerRoutes.draft(id))
+    return await askSite<DraftReply>('GET', computerRoutes.draft(id), undefined, options)
   } catch (error) {
     if (wordOf(error) === 'not_found') return null
     throw error
@@ -108,19 +108,24 @@ async function read(id: string): Promise<DraftReply | null> {
 }
 
 /** Reads what the site has into `draft`. Returns nothing when it is what was expected. */
-export async function look(project: Project, draft: Draft): Promise<Synced | undefined> {
+export async function look(project: Project, draft: Draft, options?: AskOptions): Promise<Synced | undefined> {
   if (!draft.site && !(draft.tried.length && onSite(project))) return
-  const theirs = await read(draft.id)
+  const theirs = await readSite(draft.id, options)
   if (theirs) {
     // Words were sent and nobody heard back, but they did arrive.
     draft.site ??= { ...blank(project), ...draft.tried.at(-1) }
-    const taken = take(project, draft, theirs)
-    await learnFrom(project, draft)
-    return taken
+    return takeIn(project, draft, theirs)
   }
   if (draft.site) return { at: 'gone' }
   draft.tried = []
   saveDraft(project, draft)
+}
+
+/** Puts what the site has into a draft that is there, and saves it. */
+export async function takeIn(project: Project, draft: Draft, theirs: DraftReply): Promise<Synced | undefined> {
+  const taken = take(project, draft, theirs)
+  await learnFrom(project, draft)
+  return taken
 }
 
 function take(project: Project, draft: Draft, theirs: DraftReply, save = () => saveDraft(project, draft)): Synced | undefined {

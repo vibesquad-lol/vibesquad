@@ -7,15 +7,25 @@ import { ensureDesk } from './desk.ts'
 import { currentDraft, type Draft, fingerprint, forgetDraft } from './drafts.ts'
 import type { Project } from './projects.ts'
 import { draftPage, markReady, postPage, sync, type Synced } from './site.ts'
+import { holdWaiting } from './wait.ts'
 import { refusal, type Word, wordOf } from './words.ts'
 
 const LOOK_EVERY = 2000
 /** Another agent has the project just now, or git is slow. */
 const PASSING: (Word | undefined)[] = ['busy', 'git_slow']
 
-export async function submitDraft({ version }: Args, folder: string): Promise<Answer> {
-  const until = Date.now() + waitTime()
+export async function submitDraft(args: Args, folder: string): Promise<Answer> {
   const project = needProject(folder)
+  const letGo = holdWaiting(project)
+  try {
+    return await submit(project, args, folder)
+  } finally {
+    letGo()
+  }
+}
+
+async function submit(project: Project, { version }: Args, folder: string): Promise<Answer> {
+  const until = Date.now() + waitTime()
   let answer = await workingQuietly(project, folder, (project) => offer(project, version!), Math.max(5000, waitTime() - 10_000))
   if (answer.ok && answer.state !== 'posted') {
     const opened = await openBrowser(String(answer.url))

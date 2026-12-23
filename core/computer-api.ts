@@ -31,6 +31,7 @@ export const computerRoutes = {
   ready: (id: string) => `/drafts/${id}/ready`,
   startMedia: '/media/start',
   finishMedia: '/media/finish',
+  finishFull: '/media/full',
   removeMedia: '/media/remove',
 } as const
 
@@ -86,9 +87,15 @@ export type ReadyReply = { url: string }
 export type StartMediaRequest = { draft: string; type: string; bytes: number; alt: string; mediaId: string }
 /** Without an `uploadUrl` the file is there from an earlier try, and only has to be finished. */
 export type StartMediaReply = { mediaId: string; uploadUrl: string | null; version: number }
-export type FinishMediaRequest = { mediaId: string; stage?: string; bar?: string }
+export type FinishMediaRequest = { mediaId: string; stage?: string; bar?: string; full?: true }
+export type FinishFullRequest = { mediaId: string }
 export type RemoveMediaRequest = { mediaId: string }
-export type MediaReply = { version: number }
+/**
+ * `full` is there only when `finish` was asked for it and this picture can have a second, full-size file. Without an
+ * `uploadUrl` that file is there from an earlier try, and only has to be finished.
+ */
+export type MediaReply = { version: number; full?: { uploadUrl: string | null } }
+export type FinishFullReply = { full: true }
 
 export type DisconnectReply = { disconnected: true }
 

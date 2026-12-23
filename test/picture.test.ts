@@ -1,7 +1,7 @@
-import { writeFileSync, mkdirSync, symlinkSync } from 'node:fs'
+import { writeFileSync, mkdirSync, symlinkSync, truncateSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
-import sharp from 'sharp'
+import sharp, { type Sharp } from 'sharp'
 import { afterAll, expect, test, vi } from 'vitest'
 import { contrastWithWhite, inspect } from '@vibesquad/core'
 import { preparePicture } from '../src/picture.ts'
@@ -10,11 +10,13 @@ import { removeTemporaryFolders, temporaryFolder } from './home.ts'
 
 afterAll(removeTemporaryFolders)
 
-/** Makes a file look smaller than it is, as one does that is still being written, and counts what is read of it. */
-const growing = { looks: 0, read: 0 }
+/** Makes a file look smaller than it is, as one does that is still being written, counts what is read of it, and the most room that was made for it. */
+const growing = { looks: 0, read: 0, room: 0 }
+const events: string[] = []
 vi.mock(import('node:fs/promises'), async (original) => {
   const real = await original()
   const open: typeof real.open = async (...args) => {
+    events.push('start')
     const file = await real.open(...args)
     if (!growing.looks) return file
     return new Proxy(file, {
@@ -24,6 +26,7 @@ vi.mock(import('node:fs/promises'), async (original) => {
         if (name === 'read') return async (...how: [Buffer, number, number, number | null]) => {
           const part = await file.read(...how)
           growing.read += part.bytesRead
+          growing.room = Math.max(growing.room, how[0].length)
           return part
         }
         const value = file[name as keyof typeof file]
@@ -41,10 +44,19 @@ function file(bytes: Uint8Array, name = `file-${++count}`): string {
   writeFileSync(path, bytes)
   return path
 }
+const MB = 1024 * 1024
+/** The picture with nothing after it, up to this size. It takes no room on the disk. */
+function fileOf(size: number, bytes: Uint8Array): string {
+  const path = file(bytes)
+  truncateSync(path, size)
+  return path
+}
+const flat = (side: number) =>
+  sharp({ create: { width: side, height: side, channels: 3, background: '#f80' }, limitInputPixels: false }).png({ compressionLevel: 1 }).toBuffer()
 const noise = (width: number, height: number) =>
   sharp({ create: { width, height, channels: 3, background: '#888', noise: { type: 'gaussian', mean: 128, sigma: 60 } } })
 
-test('a photo loses its location and is at most 2000px; an animation stays animated; a 12 MB file says why not', async () => {
+test('a photo loses its location and is at most 2000px; an animation stays animated', async () => {
   // Taken with the phone on its side, with a place in it.
   const photo = await sharp({ create: { width: 3000, height: 1000, channels: 3, background: '#0a7c7a' } })
     .withExif({ IFD0: { Make: 'Example phone' }, IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '40/1 26/1 46/1' } })
@@ -63,20 +75,71 @@ test('a photo loses its location and is at most 2000px; an animation stays anima
     expect(animation, name).toMatchObject({ animated: true, width: 16, height: 8 })
     expect(inspect(animation.bytes), name).toMatchObject({ animated: true, hasPrivateData: false })
   }
+})
 
-  await expect(preparePicture(file(Buffer.concat([pictureFixture('picture.png'), Buffer.alloc(12 * 1024 * 1024)]))))
-    .rejects.toThrow('12 MB')
+test('a still picture can be 10,000 by 10,000, or more than 10 MB, and becomes one that can be sent', { timeout: 60_000 }, async () => {
+  const art = await preparePicture(file(await flat(10_000)))
+  expect(art).toMatchObject({ width: 2000, height: 2000, animated: false, type: 'image/webp' })
+  expect(art.bytes.length).toBeLessThan(10 * MB)
+  const big = await noise(3000, 3000).png({ compressionLevel: 0 }).toBuffer()
+  expect(big.length).toBeGreaterThan(20 * MB)
+  const prepared = await preparePicture(file(big))
+  expect(prepared).toMatchObject({ width: 2000, height: 2000, animated: false })
+  expect(prepared.bytes.length).toBeLessThan(10 * MB)
+})
+
+test('a file of more than 100 MB is refused, and says what the limits are', async () => {
+  await expect(preparePicture(fileOf(130 * MB, pictureFixture('picture.png')))).rejects.toMatchObject({
+    word: 'too_big', message: 'That file is 130 MB. A picture can be at most 100 MB, and a moving one at most 10 MB. Make it smaller, then try again.',
+  })
+})
+
+test.each(['animation.gif', 'animation.png', 'animation.webp'] as const)('a moving picture of more than 10 MB is refused, and little of it is read: %s', async (name) => {
+  const path = fileOf(60 * MB, privatePicture(name))
+  Object.assign(growing, { looks: 60 * MB, read: 0, room: 0 })
+  try {
+    await expect(preparePicture(path)).rejects.toMatchObject({
+      word: 'too_big', message: 'That moving picture is 60 MB, and a moving one can be at most 10 MB. Make it smaller or shorter, then try again.',
+    })
+  } finally {
+    growing.looks = 0
+  }
+  expect([growing.read, growing.room]).toEqual([10 * MB + 1, 10 * MB + 1])
+})
+
+test('a moving picture that only shows after 10 MB that it moves is refused too', async () => {
+  const gif = Buffer.from(privatePicture('animation.gif'))
+  // A comment of 12 MB, in pieces of 255, before the first frame.
+  const start = 13 + (gif[10] & 128 ? 3 * (2 << (gif[10] & 7)) : 0)
+  const piece = Buffer.concat([Buffer.from([255]), Buffer.alloc(255, 'x')])
+  const comment = Buffer.concat([Buffer.from([0x21, 0xfe]), Buffer.concat(Array(48_000).fill(piece)), Buffer.from([0])])
+  await expect(preparePicture(file(Buffer.concat([gif.subarray(0, start), comment, gif.subarray(start)])))).rejects.toThrow(/^That moving picture is 11\.\d MB/)
+})
+
+test('a small picture takes little memory to read, and a big file that is no picture is not read to its end', async () => {
+  const small = file(pictureFixture('picture.png'))
+  const film = fileOf(60 * MB, Buffer.from('a film'))
+  try {
+    Object.assign(growing, { looks: 1000, read: 0, room: 0 })
+    await preparePicture(small)
+    expect(growing.room).toBeLessThan(MB)
+    Object.assign(growing, { looks: 60 * MB, read: 0 })
+    await expect(preparePicture(film)).rejects.toMatchObject({ word: 'wrong_kind' })
+    expect(growing.read).toBe(10 * MB + 1)
+  } finally {
+    growing.looks = 0
+  }
 })
 
 test('of a file that grew while it was looked at, no more than the limit is read', async () => {
-  const path = file(Buffer.concat([pictureFixture('picture.png'), Buffer.alloc(30 * 1024 * 1024)]))
+  const path = fileOf(130 * MB, pictureFixture('picture.png'))
   Object.assign(growing, { looks: 1000, read: 0 })
   try {
     await expect(preparePicture(path)).rejects.toMatchObject({ word: 'too_big' })
   } finally {
     growing.looks = 0
   }
-  expect(growing.read).toBe(10 * 1024 * 1024 + 1)
+  expect(growing.read).toBe(100 * MB + 1)
 })
 
 test('a big animation is made smaller and still moves', async () => {
@@ -113,8 +176,45 @@ test('what isn’t a PNG, JPEG, WebP or GIF is refused, whatever its name says',
   expect(await preparePicture(join(folder, 'link.png'))).toMatchObject({ width: 16, height: 8 })
 })
 
-test('a picture with more dots than a screen could show is refused before it fills the memory', async () => {
-  const bomb = await sharp({ create: { width: 12_000, height: 12_000, channels: 3, background: '#fff' }, limitInputPixels: false }).png().toBuffer()
-  expect(bomb.length).toBeLessThan(2 * 1024 * 1024)
-  await expect(preparePicture(file(bomb))).rejects.toMatchObject({ word: 'too_many_dots' })
+test('a picture with too many pixels is refused before it fills the memory, and says how many it can have', { timeout: 60_000 }, async () => {
+  // One more on each side than fits.
+  const bomb = await flat(16_384)
+  expect(bomb.length).toBeLessThan(10 * MB)
+  await expect(preparePicture(file(bomb))).rejects.toMatchObject({
+    word: 'too_many_dots', message: 'That picture has too many pixels. It can have at most 268 million, such as 16,383 by 16,383. Make it smaller, then try again.',
+  })
+  // It says that each of its frames is 16,000 by 16,000.
+  const frames = await Promise.all(['#05d', '#f80', '#0a5'].map((background) => sharp({ create: { width: 20, height: 20, channels: 3, background } }).png().toBuffer()))
+  const webp = await sharp(frames, { join: { animated: true } }).webp().toBuffer()
+  expect(webp.toString('latin1', 12, 16)).toBe('VP8X')
+  webp.writeUIntLE(15_999, 24, 3)
+  webp.writeUIntLE(15_999, 27, 3)
+  await expect(preparePicture(file(webp))).rejects.toMatchObject({
+    word: 'too_many_dots', message: 'That moving picture has too many pixels. All its frames together can have at most 500 million. Make it smaller or shorter, then try again.',
+  })
 })
+
+test('pictures that come at the same time are made ready one after another, also after one that fails', async () => {
+  const paths = [file(await flat(3000)), file(Buffer.from('no picture')), file(await flat(2500)), file(pictureFixture('picture.png'))]
+  events.length = 0
+  const done = await Promise.allSettled(paths.map((path) => preparePicture(path).finally(() => events.push('end'))))
+  expect(done.map(({ status }) => status)).toEqual(['fulfilled', 'rejected', 'fulfilled', 'fulfilled'])
+  expect(events).toEqual(Array(4).fill(['start', 'end']).flat())
+})
+
+test('a picture that takes too long says so', async () => {
+  // A second in place of the minute, for frames that take a few.
+  const { timeout } = sharp.prototype
+  const short = vi.spyOn(sharp.prototype, 'timeout').mockImplementation(function (this: Sharp) { return timeout.call(this, { seconds: 1 }) })
+  const two = await Promise.all([noise(2400, 1500), flat(2400).then((bytes) => sharp(bytes).resize(2400, 1500))].map(async (one) => (await one).png({ compressionLevel: 0 }).toBuffer()))
+  // Two that take turns: the same frame twice becomes one.
+  const webp = await sharp(Array(20).fill(two).flat(), { join: { animated: true } }).webp({ quality: 1, effort: 0 }).toBuffer()
+  try {
+    await expect(preparePicture(file(webp))).rejects.toMatchObject({
+      word: 'too_big', message: 'It took too long to make that picture ready for a post. Make it smaller, then try again.',
+    })
+    expect(short).toHaveBeenCalled()
+  } finally {
+    short.mockRestore()
+  }
+}, 60_000)

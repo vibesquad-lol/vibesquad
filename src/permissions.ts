@@ -12,7 +12,7 @@ import { addToList, takeFromList } from './json-text.ts'
 import { holding } from './lock.ts'
 import { log } from './log.ts'
 import { GET_IT, places, Problem, show } from './places.ts'
-import { tools } from './tools.ts'
+import { tools, WAIT_TOOL } from './tools.ts'
 
 // Whether an agent may write private drafts without asking each time. That is up to the maker, and it is kept in their
 // own settings of that agent, so nothing there changes but the rules below.
@@ -54,7 +54,8 @@ export const RULE_SETS: Record<AgentId, RuleSet> = {
   antigravity: {
     agent: 'antigravity',
     settingsFile: () => join(homedir(), '.gemini/antigravity-cli/settings.json'),
-    rules: PRIVATE.map((name) => `${MCP}${name})`),
+    // Only Antigravity has the last one, and it only looks.
+    rules: [...PRIVATE, WAIT_TOOL].map((name) => `${MCP}${name})`),
     isOurs: (rule) => rule.startsWith(MCP),
     covers: agyRule,
     allows: agyRule,
@@ -262,6 +263,10 @@ function describeOne(set: RuleSet): { drafts: Drafts; line: string } {
   if (own.length) return { drafts: 'ask', line: askFirst(name, own) }
   const rules = listIn(settings, 'allow')
   const missing = missingFrom(set, rules)
+  // This one asks nothing without its rule: it isn't used then.
+  if (lacksOnlyWait(set, missing)) {
+    return { drafts: 'allow', line: `${name} may write private drafts without asking. When you post one, it says so with your next message. To let it say so right away: ${draftsCommand('allow')}` }
+  }
   // The rules from before an update that brought another tool.
   if (missing.length && !missing.includes(set.tool('preview_draft')) && !missing.includes(SKILL)) {
     return { drafts: 'ask', line: `${name} may write private drafts without asking, but still asks before a part of it. To change that: ${draftsCommand('allow')}` }
@@ -276,10 +281,41 @@ function describeOne(set: RuleSet): { drafts: Drafts; line: string } {
   return { drafts: 'allow', line: `${name} may write private drafts without asking. To change that: ${draftsCommand('ask')}` }
 }
 
+const lacksOnlyWait = (set: RuleSet, missing: string[]) => missing.length === 1 && missing[0] === set.tool(WAIT_TOOL)
+
+/**
+ * True once on this computer: when the maker allowed drafts in Antigravity before it could wait for a post, so that they can
+ * be offered the rest. It's written down before anyone is told, by making a file that can be made only once.
+ */
+export function claimOffer(): boolean {
+  const set = RULE_SETS.antigravity
+  try {
+    if (homeState() !== 'ours') return false
+    const settings = read(set.settingsFile())
+    if (winning(set, settings, 'ask').length || winning(set, settings, 'deny').length || !lacksOnlyWait(set, missingFrom(set, listIn(settings, 'allow')))) return false
+    writeFileSync(places.offered(), '{}', { mode: 0o600, flag: 'wx' })
+    return true
+  } catch {
+    return false
+  }
+}
+
 export function hasRules(id: AgentId): boolean {
   const set = RULE_SETS[id]
   try {
     return !missingFrom(set, listIn(read(set.settingsFile()), 'allow')).length
+  } catch {
+    return false
+  }
+}
+
+/** Whether Antigravity waits for a post without a question first. A question would come right after the draft, for something they never asked for. */
+export function mayWait(): boolean {
+  const set = RULE_SETS.antigravity
+  try {
+    const settings = read(set.settingsFile())
+    const rule = set.tool(WAIT_TOOL)
+    return allowed(set, listIn(settings, 'allow'), rule) && ![...listIn(settings, 'ask'), ...listIn(settings, 'deny')].some((one) => set.covers(one, rule))
   } catch {
     return false
   }

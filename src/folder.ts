@@ -15,7 +15,7 @@ export function kindOf(path: string): Kind {
 }
 
 const MARKER = '.made-by-vibesquad'
-const LOCKS = /^(setup|desk|connect|voice|update)\.lock(\.\d+)?$/
+const LOCKS = /^(setup|desk|connect|voice|update|news)\.lock(\.\d+)?$/
 /** The Mac's Finder leaves these in folders that someone looked at. */
 const FINDER = '.DS_Store'
 const VERSION = /^\d+\.\d+\.\d+(-[\w.-]+)?(\.(new|old))?$/
@@ -37,7 +37,7 @@ function kindWeMake(name: string, inside: '' | Shared = ''): Kind | undefined {
   if (inside === 'bin') return /^vibesquad(\.new)?$/.test(name) ? 'file' : undefined
   if (inside === 'versions') return VERSION.test(name) ? 'folder' : undefined
   if (inside === 'keys') return KEY_FILE.test(name) ? 'file' : undefined
-  if (name === MARKER || name === 'log' || /^((desk|connect|allowed|update)\.json|voice\.txt)(\.new)?$/.test(name)) return 'file'
+  if (name === MARKER || name === 'log' || /^((desk|connect|allowed|update|news)\.json|voice\.txt)(\.new)?$/.test(name)) return 'file'
   if (isShared(name)) return 'folder'
   return /^(current|node)(\.new)?$|^node\.\d+$/.test(name) || LOCKS.test(name) ? 'link' : undefined
 }

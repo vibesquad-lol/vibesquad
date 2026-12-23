@@ -2,6 +2,23 @@ export const pictureTypes = ['image/webp', 'image/png', 'image/jpeg', 'image/gif
 export type PictureType = (typeof pictureTypes)[number]
 export const pictureByteLimit = 10 * 1024 * 1024
 
+/** The longest side of the file every screen shows, and of the one a large screen can load as well. */
+export const pictureSide = 2000
+export const fullPictureSide = 5120
+/** Where the second, full-size file is stored. */
+export const fullPath = (path: string) => `${path}-full`
+
+type Size = { width: number; height: number }
+
+/** Whether `full` can be a bigger copy of `small`: same shape, bigger, and at most fullPictureSide. */
+export function isFullOf(small: Size, full: Size): boolean {
+  const long = Math.max(small.width, small.height), fullLong = Math.max(full.width, full.height)
+  const turned = (small.width - small.height) * (full.width - full.height) < 0
+  // The short side shows rounding most, up to a pixel in the smaller file.
+  const short = Math.min(full.width, full.height) * long / fullLong
+  return !turned && fullLong > long && fullLong <= fullPictureSide && Math.abs(short - Math.min(small.width, small.height)) <= 1
+}
+
 type Cleanup = {
   remove(start: number, end: number): void
   position(offset: number): number

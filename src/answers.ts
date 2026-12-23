@@ -2,6 +2,7 @@ import { currentDraft, type Draft, fingerprint, forgetDraft, isAllSent, type Mar
 import { isConnected } from './api.ts'
 import { ensureDesk, previewAddress } from './desk.ts'
 import { holding } from './lock.ts'
+import { forgetDraftNews } from './news.ts'
 import { noteMode, onSite, type Project, projectFor, projectPath, rememberFolder } from './projects.ts'
 import { draftPage, LATER, look, postPage, projectPage } from './site.ts'
 import { Refusal, refusal, type Word, wordOf } from './words.ts'
@@ -80,8 +81,10 @@ export async function refresh(project: Project, draft: Draft): Promise<{ draft: 
   if (!isConnected()) return { draft }
   try {
     const synced = await look(project, draft)
+    if (synced?.at === 'gone') forgetDraft(project, draft)
+    // The agent hears it now, so a hook doesn't have to say it.
+    if (synced?.at === 'gone' || draft.site?.posted) await forgetDraftNews(project, draft.id).catch(() => {})
     if (synced?.at !== 'gone') return { draft, isChanged: synced?.at === 'changed' }
-    forgetDraft(project, draft)
     return { draft: null }
   } catch (error) {
     const why = wordOf(error)

@@ -57,7 +57,7 @@ test('adds our plugin to Antigravity, and a second time changes nothing', async 
   expect(antigravity.add('0.1.0')).toEqual({ changed: true, off: false })
   expect(place.agyChanges()).toEqual([`install ${ours()}`])
   expect(place.agyPlugins()).toMatchObject([
-    { name: 'vibesquad', enabled: true, version: '0.1.0', source: 'antigravity', path: installed(), mcpServers: ['vibesquad'], hooks: ['Stop'] },
+    { name: 'vibesquad', enabled: true, version: '0.1.0', source: 'antigravity', path: installed(), mcpServers: ['vibesquad'], hooks: ['PostToolUse', 'PreInvocation', 'Stop'] },
   ])
   expect(antigravity.state()).toBe('on')
   expect(antigravity.add('0.1.0')).toEqual({ changed: false, off: false })

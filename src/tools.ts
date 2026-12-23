@@ -89,8 +89,8 @@ export const tools: Tool[] = [
   },
   {
     name: 'attach_media', command: 'attach', title: 'Add a picture to the draft', opensWorld: false, isPrivate: true,
-    description: 'Adds a picture or a moving picture from this computer to the draft: PNG, JPEG, WebP or GIF, up to 10 MB and four to a ' +
-      'post. Look at it yourself first, because private things in the picture itself stay in it. Hidden data, like where a photo was taken, is taken out.',
+    description: 'Adds a picture or a moving picture from this computer to the draft: PNG, JPEG, WebP or GIF, and four to a ' +
+      'post. A picture can be up to 100 MB and 268 million pixels, and the copy in the draft is made at most 2000 pixels on each side. A moving one can be up to 10 MB. Look at it yourself first, because private things in the picture itself stay in it. Hidden data, like where a photo was taken, is taken out.',
     takes: { 'file*': 'The full path of the picture', 'alt*': 'What is in it, for people who can’t see it, at most 500 characters' },
     run: attachMedia,
   },
@@ -111,6 +111,9 @@ export const tools: Tool[] = [
  * Only what stays private is under `draft`. With "don't ask again", an agent can save a rule for every command that starts
  * the same, and making a project or opening a page to post always has to ask.
  */
+/** Only Antigravity has this one, in mcp.ts: nothing else wakes it when the maker posts. The agent is asked for it by another answer. */
+export const WAIT_TOOL = 'wait_for_post'
+
 export const commandOf = ({ command, isPrivate }: Tool) => (isPrivate ? `draft ${command}` : command)
 
 /** Does what a tool does. The answer says what went wrong, when something did. It never has a key in it. */

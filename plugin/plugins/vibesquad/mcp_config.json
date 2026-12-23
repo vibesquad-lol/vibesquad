@@ -5,6 +5,12 @@
       "args": ["-c", "exec ~/.vibesquad/bin/vibesquad mcp"],
       "env": {
         "VIBESQUAD_AGENT": "antigravity"
+      },
+      "timeoutSeconds": -1,
+      "tools": {
+        "wait_for_post": {
+          "background": "always"
+        }
       }
     }
   }

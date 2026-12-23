@@ -9,7 +9,7 @@ import { buildPackage } from '../build.ts'
 import { isNewer, npmAddress } from '../src/places.ts'
 import { lookForUpdate, newerVersion, tellOnce } from '../src/update.ts'
 import { refusal } from '../src/words.ts'
-import { git, HOOK_ANTIGRAVITY, hookLine, liveIn, makeHome, pack, quote, removeTemporaryFolders, runningIn, temporaryFolder, type Home } from './home.ts'
+import { agyLine, claudeLine, git, liveIn, makeHome, pack, quote, removeTemporaryFolders, runningIn, temporaryFolder, type Home } from './home.ts'
 
 vi.setConfig({ testTimeout: 60_000 })
 const DAY = 24 * 60 * 60_000
@@ -207,41 +207,52 @@ const moments = () => {
   return join(place.vibesquad, 'projects', name, 'moments.json')
 }
 const ready = () => writeFileSync(moments(), JSON.stringify({ turns: 4 }))
-const claudeStops = async () => {
-  const { stdout } = await place.run('/bin/sh', ['-c', hookLine], {
-    cwd: repo, extra: { CLAUDE_PROJECT_DIR: repo },
-    input: JSON.stringify({ hook_event_name: 'Stop', stop_hook_active: false, background_tasks: [], permission_mode: 'default', cwd: repo }),
+const inClaude = async (event: string, more: object = {}) => {
+  const { stdout } = await place.run('/bin/sh', ['-c', claudeLine(event)], {
+    cwd: repo, extra: { CLAUDE_PROJECT_DIR: repo }, input: JSON.stringify({ hook_event_name: event, permission_mode: 'default', cwd: repo, ...more }),
   })
   return stdout && JSON.parse(stdout).hookSpecificOutput.additionalContext as string
 }
-const agyStops = async () => JSON.parse((await place.run('/bin/sh', ['-c', HOOK_ANTIGRAVITY], {
-  input: JSON.stringify({ hookEventName: 'Stop', continuationActive: false, fullyIdle: true, terminationReason: 'NO_TOOL_CALL', cwd: repo }),
-})).stdout).reason as string | undefined
+const inAgy = async (event: string) => JSON.parse((await place.run('/bin/sh', ['-c', agyLine(event)], {
+  input: JSON.stringify({ hookEventName: event, continuationActive: false, fullyIdle: true, terminationReason: 'NO_TOOL_CALL', cwd: repo }),
+})).stdout).injectSteps?.[0].systemMessage.systemMessage as string | undefined
+/** What the agent hears with the maker's next message, after a turn that ended without a word. */
+const claudeHears = async () => {
+  expect(await inClaude('Stop', { stop_hook_active: false, background_tasks: [] })).toBe('')
+  return inClaude('UserPromptSubmit')
+}
+const agyHears = async () => {
+  expect(await inAgy('Stop')).toBeUndefined()
+  return inAgy('PreInvocation')
+}
 const isOut = (latest: string) => writeFileSync(file(), JSON.stringify({ checkedAt: Date.now(), latest }))
 
-test('the request for a post also has the new version, once, with what is true for that agent, and never comes for it alone', async () => {
+test('the question about a post also has the new version, once, with what is true for that agent, and never comes for it alone', async () => {
   await setUp()
   isOut('0.1.1')
   // Not yet the moment to ask for a post.
-  expect(await claudeStops()).toBe('')
+  expect(await claudeHears()).toBe('')
   expect(known()).not.toHaveProperty('told')
   ready()
-  const claude = await claudeStops()
-  expect(claude).toMatch(/^vibesquad: a quick check/)
+  const claude = await claudeHears()
+  expect(claude).toMatch(/^vibesquad: this maker shares/)
   expect(claude).toContain('vibesquad 0.1.1 is out, and this computer has 0.1.0.')
+  // One order for the two offers, and a yes that fits both is for neither.
+  expect(claude).toContain('Your answer says so in a line and offers to run the update, also when there is no draft to offer. An offer of a draft comes after that, as the last line.')
+  expect(claude).toContain('When both are offered and a yes doesn’t say which, ask which one they mean, and do nothing yet.')
   expect(claude).toContain(`\`${COMMAND}\``)
   expect(claude).toContain('ask the maker to type /reload-plugins, or to start a new session if this one isn’t in a terminal, because')
   expect(claude).not.toContain('Antigravity')
   ready()
-  expect(await agyStops()).not.toContain('is out')
+  expect(await agyHears()).not.toContain('is out')
   isOut('0.1.2')
   ready()
-  const agy = await agyStops()
+  const agy = await agyHears()
   expect(agy).toContain('vibesquad 0.1.2 is out, and this computer has 0.1.0.')
   expect(agy).toContain('quit Antigravity and start it again')
   expect(agy).not.toMatch(/Claude|reload-plugins/)
   ready()
-  expect(await claudeStops()).toMatch(/^vibesquad: a quick check(?!.*is out)/)
+  expect(await claudeHears()).toMatch(/^vibesquad: this maker shares(?![^]*is out)/)
   // The hook has nothing in it that can reach the internet.
   expect(readFileSync(join(place.vibesquad, 'current/hook.mjs'), 'utf8')).not.toMatch(/node:https?|registry\.npmjs/)
 })
@@ -290,7 +301,7 @@ test('an agent’s session finds the new version, and the command it is given up
   await vi.waitFor(() => expect(known().latest).toBe('0.1.1'), { timeout: 20_000, interval: 100 })
   session.kill()
   ready()
-  const [, command] = /`([^`]*npx [^`]*)`/.exec(await claudeStops())!
+  const [, command] = /`([^`]*npx [^`]*)`/.exec(await claudeHears())!
   expect(command).toBe(COMMAND)
   const ran = await place.run('/bin/sh', ['-c', withRealNpx(command)], { cwd: repo, extra: { npm_config_registry: address, npm_config_update_notifier: 'false' } })
   expect(ran, ran.stderr).toMatchObject({ code: 0 })
@@ -334,7 +345,7 @@ test('a project can’t change what the update gets or runs: not with its own .n
   }
   isOut('0.1.1')
   ready()
-  const [, command] = /`([^`]*npx [^`]*)`/.exec(await claudeStops())!
+  const [, command] = /`([^`]*npx [^`]*)`/.exec(await claudeHears())!
   const results: Record<string, object> = {}
   for (const [name, prepare] of Object.entries(hostile)) {
     prepare()

@@ -9,10 +9,16 @@ import { delimiter, join, relative } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { build } from '../build.ts'
 
-/** The line that Claude Code runs when a turn ends. */
-export const hookLine: string = JSON.parse(readFileSync(new URL('../plugin/plugins/vibesquad/hooks/hooks.json', import.meta.url), 'utf8')).hooks.Stop[0].hooks[0].command
-/** The line that Antigravity runs when a turn ends. */
-export const HOOK_ANTIGRAVITY: string = JSON.parse(readFileSync(new URL('../plugin/plugins/vibesquad/hooks.json', import.meta.url), 'utf8')).vibesquad.Stop[0].command
+type Lines = Record<string, { command?: string; hooks?: { command: string }[] }[]>
+const pluginJson = (name: string) => JSON.parse(readFileSync(new URL(`../plugin/plugins/vibesquad/${name}`, import.meta.url), 'utf8'))
+const lineIn = (lines: Lines, event: string): string => lines[event][0].command ?? lines[event][0].hooks![0].command
+/** The line that Claude Code runs for this event. */
+export const claudeHooks = (event: string): { if?: string; command: string }[] => pluginJson('hooks/hooks.json').hooks[event].flatMap(({ hooks }: { hooks: object[] }) => hooks)
+export const claudeLine = (event: string) => lineIn(pluginJson('hooks/hooks.json').hooks, event)
+/** The line that Antigravity runs for this event. */
+export const agyLine = (event: string) => lineIn(pluginJson('hooks.json').vibesquad, event)
+export const hookLine = claudeLine('Stop')
+export const HOOK_ANTIGRAVITY = agyLine('Stop')
 
 const standIns = fileURLToPath(new URL('stand-ins/', import.meta.url))
 const program = (path: string, text: string) => writeFileSync(path, text, { mode: 0o755 })
@@ -232,6 +238,65 @@ case "$2" in desk) env >"$STAND_IN/desk-environment" ;; esac
   }
 }
 export type Home = ReturnType<typeof makeHome>
+
+// What a tool answers differs for each one, and the tests look at all of it.
+export type Answer = any
+
+/** An agent's end of the MCP connection, as little of it as the tests need. */
+/** `startedBy` is the command line of the program that starts it. */
+export function talkToMcp(place: Home, packed: string, { cwd, extra = {}, startedBy }: { cwd?: string; extra?: NodeJS.ProcessEnv; startedBy?: string[] }) {
+  const env = { ...place.env, ...extra }
+  checkStandIns(env, place.root)
+  const command = [join(place.bin, 'node'), join(packed, 'cli.mjs'), 'mcp']
+  // The shell stays, because it still has something to do after it.
+  const child = startedBy ? spawn('/bin/sh', ['-c', `${command.map(quote).join(' ')}; exit $?`, ...startedBy], { cwd, env }) : spawn(command[0], command.slice(1), { cwd, env })
+  const waiting = new Map<number, (answer: Answer) => void>()
+  let all = ''
+  let rest = ''
+  child.stdout.setEncoding('utf8').on('data', (text: string) => {
+    all += text
+    const lines = (rest + text).split('\n')
+    rest = lines.pop()!
+    for (const line of lines) {
+      const message = JSON.parse(line)
+      waiting.get(message.id)?.(message)
+      waiting.delete(message.id)
+    }
+  })
+  child.stderr.setEncoding('utf8').on('data', (text: string) => (all += text))
+  const ended = new Promise<number | null>((resolve) => child.on('close', resolve))
+  let last = 0
+  const send = (message: object) => child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`)
+  const request = (method: string, params: object = {}): Promise<Answer> => new Promise((resolve) => {
+    const id = ++last
+    waiting.set(id, resolve)
+    send({ id, method, params })
+  })
+  return {
+    request,
+    all: () => all,
+    async open() {
+      const { result } = await request('initialize', {
+        protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'a test', version: '1' },
+      })
+      send({ method: 'notifications/initialized' })
+      return result
+    },
+    async tool(name: string, args: object = {}): Promise<Answer> {
+      const { result } = await request('tools/call', { name, arguments: args })
+      return JSON.parse(result.content[0].text)
+    },
+    close() {
+      child.stdin.end()
+      return ended
+    },
+    /** The maker closes the agent's window. */
+    kill() {
+      child.kill('SIGKILL')
+      return ended
+    },
+  }
+}
 
 /** The text of every file under a folder. Links are not followed. */
 export function allFileTexts(folder: string): string[] {

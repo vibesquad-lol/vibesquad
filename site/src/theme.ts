@@ -33,6 +33,10 @@ export const theme = {
   },
   stage: {
     byline: '#714a8c',
+    /** What big characters stand on, for each of the five stages. */
+    floor: {
+      '#8be3ae': '#62cf8f', '#ffb9d6': '#ff8dbd', '#ffe9a0': '#ffd84a', '#d3bbff': '#b897fa', '#8fe3e1': '#58cbc9',
+    } as Readonly<Record<string, string>>,
     ink: {
       '#8be3ae': '#12352a', '#d3bbff': '#4a1d80', '#8fe3e1': '#0c5552',
     } as Readonly<Record<string, string>>,

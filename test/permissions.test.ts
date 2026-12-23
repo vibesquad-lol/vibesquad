@@ -414,7 +414,7 @@ const writeAgy = (text: string) => {
   mkdirSync(dirname(agyFile()), { recursive: true })
   writeFileSync(agyFile(), text)
 }
-const AGY_RULES = ['get_status', 'save_note', 'save_feedback', 'preview_draft', 'attach_media', 'remove_media'].map((name) => `mcp(vibesquad_vibesquad/${name})`)
+const AGY_RULES = ['get_status', 'save_note', 'save_feedback', 'preview_draft', 'attach_media', 'remove_media', 'wait_for_post'].map((name) => `mcp(vibesquad_vibesquad/${name})`)
 const allowAgy = () => allowIn(['antigravity'])
 const ALLOW = '~/.vibesquad/bin/vibesquad drafts allow'
 const ASK = '~/.vibesquad/bin/vibesquad drafts ask'
@@ -422,7 +422,7 @@ const bothQuestion = 'May Claude Code and Antigravity write private drafts, with
 const agyQuestion = 'May Antigravity write private drafts, with pictures from this computer, and remember how you want your posts, without asking each time? Creating a project and posting will still ask. [y/N] '
 const addAgy = 'Add vibesquad to Antigravity? [Y/n] '
 
-test('drafts allow adds the six Antigravity rules to permissions.allow, and drafts ask takes exactly those out again', async () => {
+test('drafts allow adds the seven Antigravity rules to permissions.allow, and drafts ask takes exactly those out again', async () => {
   made()
   expect(RULE_SETS.antigravity.rules).toEqual(AGY_RULES)
   writeAgy(JSON.stringify({ permissions: { allow: ['command(git)', AGY_RULES[1]] } }))
@@ -447,6 +447,13 @@ test('rules from a version with fewer tools still count, and the new one is aske
   await allowDrafts()
   expect(JSON.parse(now()).permissions.allow).toEqual([...older, `${own}save_feedback`])
   expect(describeDrafts().drafts).toBe('allow')
+})
+
+test('Antigravity with the rules from before it could wait for a post is told what is missing, and that it asks nothing', async () => {
+  made()
+  writeAgy(JSON.stringify({ permissions: { allow: AGY_RULES.filter((rule) => !rule.includes('wait_for_post')) } }))
+  expect(describeIn(['antigravity'])).toEqual([{ drafts: 'allow', line: 'Antigravity may write private drafts without asking. When you post one, it says so with your next message. ' +
+    `To let it say so right away: ${ALLOW}` }])
 })
 
 test('the rest of Antigravity’s settings.json comes through byte for byte', async () => {

@@ -80,11 +80,12 @@ async function ask<T>(method: string, route: string, body: object | undefined, {
 
 export const isConnected = (options?: KeyOptions) => readKey(options) !== null
 
+export type AskOptions = { timeout?: number; quietly?: boolean }
 /**
  * Asks vibesquad's `computer` function for something as this computer. `quietly` is for when nobody hears what went
  * wrong: then the key of a computer that was disconnected stays, so that the next one who asks is told.
  */
-export async function askSite<T>(method: string, route: string, body?: object, { timeout, quietly = false }: { timeout?: number; quietly?: boolean } = {}): Promise<T> {
+export async function askSite<T>(method: string, route: string, body?: object, { timeout, quietly = false }: AskOptions = {}): Promise<T> {
   const key = readKey()
   if (!key) throw refusal('not_connected')
   try {

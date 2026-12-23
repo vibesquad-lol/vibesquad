@@ -75,6 +75,11 @@ export const places = {
   /** The newest version on npm, and the one the maker was told about. */
   update: () => join(homeFolder(), 'update.json'),
   updateLock: () => join(homeFolder(), 'update.lock'),
+  /** Only there once the maker was offered to hear of a post right away. */
+  offered: () => join(homeFolder(), 'offered.json'),
+  /** What waits for an agent. The hooks' lines in the plugin know this name too. */
+  news: () => join(homeFolder(), 'news.json'),
+  newsLock: () => join(homeFolder(), 'news.lock'),
 }
 
 /** The folder this program runs from: a packed copy, or one of the installed versions. */

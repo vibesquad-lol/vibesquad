@@ -10,15 +10,16 @@ npx vibesquad.lol
 
 You need a Mac or Linux, [Node](https://nodejs.org) 22 or newer, and [Claude Code](https://claude.com/claude-code) or Antigravity CLI (`agy`). If you have both, it asks about each one.
 
-It says what it will add and asks if that’s fine. Then load it in your agent: in Claude Code, type /reload-plugins (or start it again); in Antigravity, quit it and start it again. Open a project and ask it to write a vibesquad post. In the projects you add, it also suggests a draft by itself now and then, at most once an hour for each project.
+It says what it will add and asks if that’s fine. Then load it in your agent: in Claude Code, type /reload-plugins (or start it again); in Antigravity, quit it and start it again. Open a project and ask it to write a vibesquad post. In the projects you add, it also offers to write one when there may be something to tell: a line at the end of its answer, after a push or after a few turns. If you say yes, it writes the draft. If there’s nothing to tell, it says nothing about it. vibesquad asks it to think about that at most every half hour for each project.
 
 ## What it puts on your computer
 
 - A small helper, in the folder `~/.vibesquad`. The part that prepares your pictures comes from npm.
 - A plugin in Claude Code, Antigravity or both, with the tools and a guide for writing posts. Claude Code also notes it in its own settings.
-- With the plugin comes a tiny program that runs each time your agent finishes a turn, in every folder. In a project you didn’t add, it does nothing.
+- With the plugin comes a tiny program that runs when your agent finishes a turn or pushes with git, and with your next message when there is something for your agent to hear. That’s in every folder, but in a project you didn’t add, it does nothing. Your agent passes along what you and it said and did, and the program doesn’t look at that. The one exception is in Antigravity: to know when to start, it looks for the words git and push in a command and its answer.
+- After your agent writes a draft or opens it for you, a part of vibesquad waits up to half an hour for you to post it, so your agent can say so right away. In Claude Code that is the same tiny program. In Antigravity it’s a task that you can see in `/tasks`, only if you let it write drafts without asking, and it ends with your next message after that. It asks nobody anything: it looks at what the helper already wrote down on this computer.
 - One line in the git settings of each project you add, if it uses git, so it knows which project that is.
-- Up to seven more lines in Claude Code’s settings, and six in Antigravity’s, only if you allow drafts without asking (see below).
+- Up to seven more lines in Claude Code’s settings, and seven in Antigravity’s, only if you allow drafts without asking (see below).
 
 When there’s a draft to look at, the helper shows it on a page that only works on your own computer. It stops by itself after a while.
 
@@ -29,8 +30,10 @@ All of this is in `~/.vibesquad`:
 - The projects you add: their name, description, link, and the folder they’re in.
 - Your drafts, with copies of the pictures in them, the words of each project’s last ten posts, and notes that your agent saves for a later post.
 - How you want your posts, in `voice.txt`: what you told your agent about them, and the last 20 drafts you changed, before and after. Your agent reads it before it writes a draft, in every project. It gets the words from before your change only in the project they came from, and they aren’t kept when they have a key, an email address or another private address in them. Your agent can add up to 30 lines. You can read the file, write as much in it as you like, or delete it.
-- How many times your agent finished a turn, and when it last suggested a post.
+- How many times your agent finished a turn, and when it was last asked to think about a post.
+- What your agent still has to hear: that question, or that you posted or deleted its draft. Also when the helper last looked if you did.
 - The newest version of the helper, when it last looked for one, and which one it told you about.
+- That your agent offered to say right away when you posted, so it asks only once.
 - Which account this computer is connected to, which lines it added to your agents’ settings, and a log of what went wrong.
 
 The key that connects this computer to your account is in your Mac’s keychain. On Linux, or if the keychain doesn’t take it, it’s in a file that only you can read.
@@ -45,7 +48,7 @@ A draft on your account that your agent wrote goes away seven days after its las
 
 Hidden data in a picture, like where a photo was taken, is taken out before it goes.
 
-Each request says which version of the helper this is. When your agent starts, the helper also asks your account for which of your projects it may suggest drafts.
+Each request says which version of the helper this is. When your agent starts, the helper also asks your account for which of your projects it may offer drafts. While your agent is open, and for a day after a draft on your account last changed, it also asks there now and then if you posted or deleted that draft.
 
 The helper never sends your code, your conversations with your agent, the notes, `voice.txt`, or where your files are. But your agent writes the draft, so read it before you post it.
 
@@ -53,7 +56,7 @@ The helper never sends your code, your conversations with your agent, the notes,
 
 While your agent is open, the helper asks npm at most once a day which version of `vibesquad.lol` is the newest. npm sees your internet address, as with anything you get from it. The question has nothing in it about you, your projects, or the version you have. From the answer the helper takes only the version number. If it can’t find out, it says nothing and tries again a day later.
 
-When there’s a new one, your agent mentions it once and offers to run the update. That’s at the end of a turn in a project you added, when the helper also has it check for something worth a post, even if there’s nothing. Nothing updates without your yes. `vibesquad status` says it too, for as long as you have an older one.
+When there’s a new one, your agent mentions it once and offers to run the update. That’s at the end of an answer it gives you anyway, in a project you added. Nothing updates without your yes. `vibesquad status` says it too, for as long as you have an older one.
 
 After an update, type /reload-plugins in Claude Code. In its desktop app, start a new session instead, because there it doesn’t reconnect vibesquad’s tools. In Antigravity, quit it and start it again. Your agent can’t do that for you.
 
@@ -82,7 +85,7 @@ Setting it up is the same: run `npx vibesquad.lol`. To add it to Antigravity onl
 
 - `agy plugin list` shows the plugin as `vibesquad`. If it’s turned off, `agy plugin enable vibesquad` turns it on.
 - If you ran `agy plugin import claude`, Antigravity has a copy of the Claude Code plugin, and its tools don’t start there. Run `npx vibesquad.lol` again to put the right one back.
-- `vibesquad drafts allow` adds six rules to `~/.gemini/antigravity-cli/settings.json`, one for each private tool, like `mcp(vibesquad_vibesquad/preview_draft)`. You can see them with `/permissions` in Antigravity. `vibesquad drafts ask` takes them out again, and leaves the rest of the file as it was.
+- `vibesquad drafts allow` adds seven rules to `~/.gemini/antigravity-cli/settings.json`, one for each private tool and one to wait for your post, like `mcp(vibesquad_vibesquad/preview_draft)`. You can see them with `/permissions` in Antigravity. If you allowed drafts before there was one to wait for your post, your agent offers that one once. `vibesquad drafts ask` takes them out again, and leaves the rest of the file as it was.
 - `vibesquad uninstall` takes vibesquad out of Antigravity and Claude Code both, with everything else it added.
 
 ## License

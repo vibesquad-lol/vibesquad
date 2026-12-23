@@ -1,13 +1,54 @@
 {
-  "description": "vibesquad notices when there may be something to share with friends, at most once an hour.",
+  "description": "vibesquad has your agent offer a draft when there may be something to share with friends, and tells it when you posted one. Mostly it says nothing.",
   "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ ! -e \"$HOME/.vibesquad/news.json\" ] || [ ! -x \"$HOME/.vibesquad/bin/vibesquad\" ] || \"$HOME/.vibesquad/bin/vibesquad\" hook UserPromptSubmit 2>/dev/null || exit 0",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "Bash(git push *)",
+            "command": "[ ! -x \"$HOME/.vibesquad/bin/vibesquad\" ] || \"$HOME/.vibesquad/bin/vibesquad\" hook PostToolUse 2>/dev/null || exit 0",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "if": "Bash(git -C * push*)",
+            "command": "[ ! -x \"$HOME/.vibesquad/bin/vibesquad\" ] || \"$HOME/.vibesquad/bin/vibesquad\" hook PostToolUse 2>/dev/null || exit 0",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__plugin_vibesquad_vibesquad__(preview_draft|attach_media|remove_media|submit_draft)",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -x \"$HOME/.vibesquad/bin/vibesquad\" ] || exit 0; text=$(VIBESQUAD_FOR=$PPID \"$HOME/.vibesquad/bin/vibesquad\" hook posted 2>/dev/null); [ -n \"$text\" ] || exit 0; printf '%s\\n' \"$text\" >&2; exit 2",
+            "asyncRewake": true,
+            "timeout": 1860
+          }
+        ]
+      }
+    ],
     "Stop": [
       {
         "hooks": [
           {
             "type": "command",
             "command": "[ ! -x \"$HOME/.vibesquad/bin/vibesquad\" ] || \"$HOME/.vibesquad/bin/vibesquad\" hook Stop 2>/dev/null || exit 0",
-            "statusMessage": "vibesquad: looking for a good moment to share",
+            "async": true,
             "timeout": 5
           }
         ]

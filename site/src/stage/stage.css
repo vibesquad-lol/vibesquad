@@ -80,6 +80,27 @@
   outline-offset: 4px;
 }
 
+/* Why someone's post is here, over the byline and in its columns: the icon ends where the face does. */
+.post-why {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 8px;
+  margin: 0 0 2px;
+  font-size: 16px;
+  line-height: 22px;
+}
+.post-why svg {
+  width: 17px;
+  height: 17px;
+  justify-self: end;
+}
+.post-why span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /*
  * Who made it, with what, and when; then where it is and who can see it. Quieter than the post. The face stands beside
  * both lines, centred on them.
@@ -148,6 +169,10 @@
 }
 .post-byline-friend .safety-quiet {
   font-size: inherit;
+}
+/* "Requested" keeps its 44px to tap, but the line is no taller than with "Add friend". */
+.post-byline-friend .safety-more {
+  margin-block: -10px;
 }
 .post-byline-who > .safety-more {
   flex-shrink: 0;
@@ -279,6 +304,11 @@
 :is(.post-yay, .post-comment):focus-visible > span {
   outline: 2px solid currentColor;
   outline-offset: 2px;
+}
+/* While a maker views their page as others do. */
+.post-actions > button:disabled {
+  opacity: .65;
+  cursor: default;
 }
 /* Share, on a post's own page, is a quiet text button beside Yay! (design rule 8). */
 .post-actions > button.post-share {
@@ -458,6 +488,79 @@
   to { transform: rotate(2deg) translateY(-2%); }
 }
 
+/*
+ * Big characters: 29 tall in the middle, standing 3 up on a floor, in front of a smaller board whose bottom edge is 28.5
+ * up. Every stage is the same height, unless its words need more.
+ */
+[data-view="crew"] > [data-board-slot] {
+  min-height: 68cqw;
+  padding-bottom: 28.5cqw;
+  background-image: linear-gradient(to top, var(--stage-floor) 9cqw, transparent 9cqw);
+}
+[data-view="crew"] > [data-board-slot="carousel"] {
+  min-height: calc(63cqw + 56px);
+}
+[data-view="crew"] :is(.words-board, .post-board-link) {
+  width: 84%;
+}
+[data-view="crew"] .post-board-link > .words-board {
+  width: 100%;
+}
+[data-view="crew"] .words-board {
+  min-height: 36cqw;
+  padding-bottom: 8cqw;
+}
+[data-view="crew"] .picture-fallback {
+  width: 76%;
+  min-height: 33cqw;
+  padding-bottom: 5cqw;
+}
+/* It covers the board and reaches down to the feet, 25.5 below it (and past its border), so turning it back around the
+   board's middle undoes the board's tilt exactly, and both stand level. */
+[data-view="crew"] .crew {
+  --below: 25.5cqw;
+  inset: 0 0 calc(-1 * var(--below));
+  justify-content: center;
+  gap: 1.5cqw;
+  height: auto;
+}
+[data-view="crew"] :is(.words-board, .picture-fallback) > .crew {
+  --below: calc(25.5cqw + 2px);
+}
+[data-view="crew"] :is(.words-board-tilt, .picture-board) > .crew {
+  transform: rotate(1.4deg);
+  transform-origin: 50% calc(50% - var(--below) / 2);
+}
+[data-view="crew"] .crew-member {
+  flex: none;
+  height: 29cqw;
+}
+[data-view="crew"] .crew-member:nth-child(2) {
+  height: 27.55cqw;
+}
+/* Beside a tall picture, whose bottom edge is 7 up. The board holds both, so they're centred together, and only the
+   picture is tilted. */
+[data-view="crew"] > [data-board-slot]:has(.picture-board-beside) {
+  padding-bottom: 7cqw;
+}
+[data-view="crew"] .picture-board-beside {
+  display: grid;
+  column-gap: 3cqw;
+  max-width: none;
+  transform: none;
+}
+[data-view="crew"] .picture-board-beside > :is(img, .picture-open) {
+  transform: rotate(-1.4deg);
+}
+[data-view="crew"] .picture-board-beside > .crew {
+  position: relative;
+  inset: auto;
+  grid-column: 2;
+  align-self: end;
+  margin-bottom: -4cqw;
+  transform: none;
+}
+
 /* A picture on a card opens it full screen. */
 .picture-open {
   display: block;
@@ -555,9 +658,15 @@ html:has(.picture-viewer[open]) {
   margin: 0;
   font-size: 17px;
 }
-.picture-viewer-stage img {
+.picture-viewer-picture {
+  position: relative;
+}
+.picture-viewer-picture img {
+  position: absolute;
+  inset: 0;
   display: block;
-  height: auto;
+  width: 100%;
+  height: 100%;
   max-width: none;
 }
 .picture-viewer .picture-arrow {

@@ -84,3 +84,12 @@ test.each([
   expect(inspect(original)?.hasPrivateData).toBe(true)
   expect(pictureFile.cleanPicture(original)).toEqual(new Uint8Array(picture))
 })
+
+test.each([
+  [2000, 1293, 3456, 2234, true], [1293, 2000, 2234, 3456, true], [2000, 39, 5120, 100, true],
+  [2000, 2000, 5119, 5120, true], [2000, 1000, 5120, 2560, true],
+  [2000, 1293, 2234, 3456, false], [2000, 1293, 3456, 2000, false], [2000, 1293, 2000, 1293, false],
+  [2000, 1000, 1000, 500, false], [2000, 1000, 5121, 2560, false],
+])('isFullOf: %i×%i and %i×%i', (width, height, fullWidth, fullHeight, answer) => {
+  expect(pictureFile.isFullOf({ width, height }, { width: fullWidth, height: fullHeight })).toBe(answer)
+})
