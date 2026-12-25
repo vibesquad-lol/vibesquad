@@ -249,7 +249,7 @@ export const draftsOf = (all: { drafts: Drafts }[]): Drafts =>
 
 function describeOne(set: RuleSet): { drafts: Drafts; line: string } {
   const name = nameOf(set)
-  const asks = { drafts: 'ask', line: `${name} asks before it writes a draft. To change that: ${draftsCommand('allow')}` } as const
+  const asks = { drafts: 'ask', line: `${name} asks before it writes a draft. To change that: ${draftsCommand('allow', set.agent)}` } as const
   const path = set.settingsFile()
   let settings: Settings
   try {
@@ -265,11 +265,11 @@ function describeOne(set: RuleSet): { drafts: Drafts; line: string } {
   const missing = missingFrom(set, rules)
   // This one asks nothing without its rule: it isn't used then.
   if (lacksOnlyWait(set, missing)) {
-    return { drafts: 'allow', line: `${name} may write private drafts without asking. When you post one, it says so with your next message. To let it say so right away: ${draftsCommand('allow')}` }
+    return { drafts: 'allow', line: `${name} may write private drafts without asking. When you post one, it says so with your next message. To let it say so right away: ${draftsCommand('allow', set.agent)}` }
   }
   // The rules from before an update that brought another tool.
   if (missing.length && !missing.includes(set.tool('preview_draft')) && !missing.includes(SKILL)) {
-    return { drafts: 'ask', line: `${name} may write private drafts without asking, but still asks before a part of it. To change that: ${draftsCommand('allow')}` }
+    return { drafts: 'ask', line: `${name} may write private drafts without asking, but still asks before a part of it. To change that: ${draftsCommand('allow', set.agent)}` }
   }
   if (missing.length) return asks
   const ours = addedTo(path, settings)

@@ -60,19 +60,19 @@ function readArguments(tool: Tool, words: string[]): Read {
   return { args, wrong: '', json }
 }
 
-type Plain = Record<'headline' | 'body' | 'url' | 'version' | 'connectedTo', string> & {
-  pictures: { mediaId: string; alt: string }[]; ideas: string[]; notSent: ReturnType<typeof takeNotSent>; notes: { text: string }[]
-  posted: { day: string; headline: string }[]; voice: { said: string[]; file: string }
+type Plain = Record<'headline' | 'body' | 'link' | 'url' | 'version' | 'connectedTo', string> & {
+  pictures: { mediaId: string; alt: string; video?: true }[]; ideas: string[]; notSent: ReturnType<typeof takeNotSent>; notes: { text: string }[]
+  posted: { day: string; headline: string }[]; projects: { name: string; folder: string; lastWorkedOn?: string }[]; likely: string[]; voice: { said: string[]; file: string }
 }
 /** For a person at a terminal. */
 export function plainly(answer: Answer): string {
-  const { connectedTo, ideas, notSent, notes, posted, voice } = answer as Partial<Plain>
+  const { connectedTo, ideas, notSent, notes, posted, projects, likely, voice } = answer as Partial<Plain>
   const draft = (answer.draft ?? answer) as Partial<Plain>
   const list = (title: string, lines: string[] = []) => lines.length > 0 && [title, ...lines.map((line) => `  ${line}`)].join('\n')
   return [
-    answer.next, connectedTo && `Connected to ${connectedTo}`, draft.headline, draft.body,
-    list('Pictures:', draft.pictures?.map(({ mediaId, alt }) => `${mediaId}  ${alt}`)), draft.url, draft.version && `Version ${draft.version}`,
-    list('Other addresses:', ideas), notSent && ['Not sent:', notSent.headline, notSent.body, ...(notSent.pictures ?? []).map(({ file, alt }) => `  ${file}  ${alt}`)].filter(Boolean).join('\n'),
+    answer.next, connectedTo && `Connected to ${connectedTo}`, draft.headline, draft.body, draft.link && `Link: ${draft.link}`,
+    list(draft.pictures?.some(({ video }) => video) ? 'Video:' : 'Pictures:', draft.pictures?.map(({ mediaId, alt }) => `${mediaId}  ${alt}`)), draft.url, draft.version && `Version ${draft.version}`,
+    list('Other addresses:', ideas), list('Likely:', likely), list('Projects:', projects?.map(({ name, folder, lastWorkedOn = '' }) => `${lastWorkedOn}  ${name}  ${show(folder)}`)), notSent && ['Not sent:', notSent.headline, notSent.body, notSent.link, ...(notSent.pictures ?? []).map(({ file, alt }) => `  ${file}  ${alt}`)].filter(Boolean).join('\n'),
     voice && list(`How you want your posts, in ${show(voice.file)}:`, voice.said), list('Posted lately:', posted?.map(({ day, headline }) => `${day}  ${headline}`)), list('Notes:', notes?.map(({ text }) => text)),
   ].filter(Boolean).join('\n\n')
 }

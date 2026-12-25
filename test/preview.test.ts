@@ -92,3 +92,12 @@ test('under pictures, the title in bold and then the words; the crew stands on t
   const untitled = previewPage(project, draft({ body: 'Water them.', pictures: [{ id: 'a-picture', alt: 'A fern', width: 800, height: 600, up: false }] })).html
   expect(untitled).not.toContain('class="post-title"')
 })
+
+test('a link stands along the bottom of the stage as on the site, goes nowhere, and is marked where it looks private', () => {
+  const { html } = previewPage(project, draft({ headline: 'Plants text you', link: 'https://www.plantparole.com/try?as=sam@example.com&b' }))
+  expect(textOf(html, /<div class="post-strip"/)).toBe('plantparole.com/try?as=sam@example.com&amp;bTry it')
+  expect(html).toMatch(/<mark>[^<]*sam@example\.com(&amp;b)?<\/mark>/)
+  expect(html).not.toContain('href="https://www.plantparole.com')
+  expect(html).toMatch(/<\/div><div class="post-strip">[^]*Try it<\/span><\/div><\/div>/)
+  for (const link of [undefined, 'javascript:alert(1)']) expect(previewPage(project, draft({ headline: 'Plants', link })).html).not.toContain('post-strip')
+})

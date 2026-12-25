@@ -33,6 +33,8 @@ export const theme = {
   },
   stage: {
     byline: '#714a8c',
+    /** Bold words on a board in a post's strong color. */
+    bold: '#ffe27a',
     /** What big characters stand on, for each of the five stages. */
     floor: {
       '#8be3ae': '#62cf8f', '#ffb9d6': '#ff8dbd', '#ffe9a0': '#ffd84a', '#d3bbff': '#b897fa', '#8fe3e1': '#58cbc9',

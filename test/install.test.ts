@@ -106,7 +106,7 @@ If Claude Code is open, type /reload-plugins in it.
 Then run ~/.vibesquad/bin/vibesquad connect --wait (allow it up to 10 minutes). It ends as soon as they press Connect. If it’s cut off, run ~/.vibesquad/bin/vibesquad status to check.
 
 May Claude Code write private drafts, with pictures from this computer, and remember how you want your posts, without asking each time? Creating a project and posting will still ask.
-Ask the maker this, in these words. Only after a clear yes to this question, run: ~/.vibesquad/bin/vibesquad drafts allow
+Ask the maker this, in these words. Only after a clear yes to this question, run: ~/.vibesquad/bin/vibesquad drafts allow claude
 `)
   expect(after).toContain('~/.vibesquad/bin/vibesquad draft preview --headline')
   expect(place.claudeChanges()).toEqual([`marketplace add ${join(place.vibesquad, 'current/plugin')}`, `install ${PLUGIN}`])
@@ -408,7 +408,7 @@ test('a computer connected to @maya closes with “Connected to @maya on vibesqu
   const account = { api: 'http://127.0.0.1:9', handle: 'maya' }
   writeFileSync(join(place.vibesquad, 'connect.json'), JSON.stringify({ links: [], account }))
   const person = await place.cli(two, ['setup'], { extra: { AT_A_TERMINAL: 'yes' } })
-  expect(person.stdout).toMatch(/\nConnected to @maya on vibesquad\.lol\.\nIf Claude Code is open, type \/reload-plugins in it\.\n$/)
+  expect(person.stdout).toMatch(/\nConnected to @maya on vibesquad\.lol\.\nIf Claude Code is open, type \/reload-plugins in it\.\n\nTo find something to post, say this to your agent:\n\n  Scan the folder I use for my coding projects for things to share and post on vibesquad\.\n$/)
   // An agent's account line comes right after its next step, and `guide` is still last.
   writeFileSync(join(place.vibesquad, 'connect.json'), JSON.stringify({ links: [], account: { ...account, api: 'http://127.0.0.1:8' } }))
   const { stdout } = await setup(three)
@@ -427,7 +427,7 @@ test('vibesquad alone sets up when nothing is there, and says how things are oth
   })
   const { stdout } = await place.installed([])
   expect(stdout).toBe('vibesquad 0.1.0 is in Claude Code.\nNot connected to an account. To connect it, run: ~/.vibesquad/bin/vibesquad connect\n' +
-    'Claude Code asks before it writes a draft. To change that: ~/.vibesquad/bin/vibesquad drafts allow\n' +
+    'Claude Code asks before it writes a draft. To change that: ~/.vibesquad/bin/vibesquad drafts allow claude\n' +
     'To take it out again: ~/.vibesquad/bin/vibesquad uninstall\n')
 })
 
@@ -703,7 +703,7 @@ test('at a terminal, setup asks to connect after “Added”, opens the link, an
   // Said once, where it happened.
   expect(ran.stdout.split('Connected to @maya')).toHaveLength(2)
   expect(ran.stdout.split(DRAFTS)[1]).not.toContain('Connected to')
-  expect(ran.stdout).toMatch(/\nIf Claude Code is open, type \/reload-plugins in it\.\nThen open a project and say: write a vibesquad post\.\n$/)
+  expect(ran.stdout).toMatch(/\nIf Claude Code is open, type \/reload-plugins in it\.\nThen open a project and say: write a vibesquad post\.\n\nTo find something to post, say this to your agent:\n\n  Scan the folder I use for my coding projects for things to share and post on vibesquad\.\n$/)
 })
 
 test('saying no to connecting opens nothing and keeps the first-post line', async () => {
@@ -723,7 +723,9 @@ test('a connected computer is not asked', async () => {
   expect(ran).toMatchObject({ code: 0, stderr: '' })
   expect(ran.stdout).not.toContain('Connect this computer')
   expect(opened()).toEqual([])
-  expect(ran.stdout).toMatch(/\nConnected to @maya on vibesquad\.lol\.\nIf Claude Code is open, type \/reload-plugins in it\.\n$/)
+  expect(ran.stdout).toMatch(/\nConnected to @maya on vibesquad\.lol\.\nIf Claude Code is open, type \/reload-plugins in it\.\n\nTo find something to post, say this to your agent:\n\n  Scan the folder I use for my coding projects for things to share and post on vibesquad\.\n$/)
+  // Nothing new, so nothing to say again.
+  expect((await place.cli(two, ['setup'], { extra: { AT_A_TERMINAL: 'yes', VIBESQUAD_BROWSER: '' } })).stdout).not.toContain('Scan the folder')
 })
 
 test('Ctrl+C while waiting still finishes setup', async () => {

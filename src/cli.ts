@@ -30,6 +30,7 @@ To write a post from here, without your agent's tools:
   vibesquad project       Make a project of the folder you're in
   vibesquad draft         Write a private draft
   vibesquad submit        Open the draft in the browser, to post it
+  vibesquad scan          List the projects in a folder, to find something to post
 
   --yes    Don't ask first
   --json   Answer in JSON, for programs`

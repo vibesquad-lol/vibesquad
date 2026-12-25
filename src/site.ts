@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import {
-  computerRoutes, type DraftReply, isProjectSlug, type MediaReply, type MeReply, POST, type ProjectReply, type ReadyReply, type SaveDraftReply,
+  computerRoutes, type DraftReply, type FinishFullReply, isProjectSlug, type MediaReply, type MeReply, plainWords, POST, type ProjectReply, type ReadyReply, type SaveDraftReply,
   type StartMediaReply, toSlug,
 } from '@vibesquad/core'
 import { readFileSync } from 'node:fs'
 import { type AskOptions, askSite, isConnected, upload } from './api.ts'
 import { connectingAgent } from './connect.ts'
-import { deleteFile, type Draft, fingerprint, keepNotSent, notSentWith, ownPicture, type Picture, rememberPosted, sameWords, saveDraft, startOver, today } from './drafts.ts'
+import { ensureDesk, tellDesk } from './desk.ts'
+import { deleteFile, dropOutbox, dropVideos, readOutbox, writeOutbox, type Draft, fingerprint, isOnItsWay, keepNotSent, notSentWith, ownPicture, type Picture, rememberPosted, sameDraft, saveDraft, startOver, today, wordsOf, badLink } from './drafts.ts'
 import { apiAddress, siteAddress } from './places.ts'
 import { allProjects, noteMode, onSite, type Project, projectPath, readProject, saveProject } from './projects.ts'
 import { holding } from './lock.ts'
@@ -16,12 +17,16 @@ import { refusal, Refusal, type Word, wordOf } from './words.ts'
 // Makes the site's draft the same as the one on this computer. Call these while holding the project's lock: every step is
 // saved as it is done, so after a stop or a lost reply the next call goes on from there, with the same ids.
 
-export const draftPage = ({ id, site }: Draft) => `${siteAddress()}/drafts/${id}?v=${site!.version}`
+/** The page says when the draft isn't the one of this link any more. A video that comes in is no such change. */
+export const draftPage = (draft: Draft) => `${siteAddress()}/drafts/${draft.id}?v=${draft.site!.version}${isOnItsWay(draft) ? '&video=1' : ''}`
 export const postPage = ({ id }: Draft) => `${siteAddress()}/posts/${id}`
 export const projectPage = (slug: string) => `${siteAddress()}/projects/${slug}`
 
 /** What went wrong can pass, by itself or when the maker does something, and the draft stays here until then. */
 export const LATER: Word[] = ['offline', 'try_later', 'slow_down', 'disconnected', 'not_connected', 'enough_for_today', 'wrong_day', 'helper_too_old']
+
+/** The site drops a video that isn't there three hours after it was started. */
+const DROPPED_AFTER = 3 * 60 * 60_000 - 5 * 60_000
 
 export type Synced =
   /** The site has this draft as it is here. */
@@ -40,7 +45,7 @@ export type Synced =
 export async function sync(project: Project, draft: Draft, { adopt = true, looked = false } = {}): Promise<Synced> {
   if (!isConnected()) return { at: 'here', why: 'not_connected' }
   const save = () => saveDraft(project, draft)
-  const wereTried = draft.tried.some((words) => sameWords(words, draft))
+  const wereTried = draft.tried.some((words) => sameDraft(words, draft))
   try {
     for (let tries = 0; ; tries++) {
       try {
@@ -82,11 +87,11 @@ async function goOnWith(id: string, project: Project, mine: Draft): Promise<Sync
   const draft: Draft = { ...mine, id, tried: [], removed: [], pictures: [], site: blank(project) }
   const theirs = await readSite(id)
   if (!theirs) throw refusal('draft_changed')
-  draft.headline = draft.body = ''
+  Object.assign(draft, { headline: '', body: '', link: undefined })
   take(project, draft, theirs, () => {})
   // Its pictures come first. A post has room for four.
   const room = Math.max(0, POST.mediaMax - draft.pictures.length)
-  keepNotSent(project, notSentWith(sameWords(theirs, mine) ? undefined : mine, mine.pictures.slice(room)))
+  keepNotSent(project, notSentWith(sameDraft(wordsOf(theirs), mine) ? undefined : mine, mine.pictures.slice(room)))
   draft.pictures.push(...mine.pictures.slice(0, room))
   saveDraft(project, draft)
   deleteFile(project, mine)
@@ -131,36 +136,52 @@ export async function takeIn(project: Project, draft: Draft, theirs: DraftReply)
 function take(project: Project, draft: Draft, theirs: DraftReply, save = () => saveDraft(project, draft)): Synced | undefined {
   const before = fingerprint(draft)
   const site = draft.site!
-  const { headline, body } = theirs
-  const mine = { headline: draft.headline, body: draft.body }
-  const sent = { headline: site.headline, body: site.body }
+  // Only the maker formats a draft, and then it's theirs. Here it's kept as people read it, without the signs.
+  const now = wordsOf({ ...theirs, body: plainWords(theirs) })
+  const mine = wordsOf(draft)
+  const sent = wordsOf(site)
   const posted = theirs.status === 'posted'
   const closed = posted || theirs.handEdited
-  const isExpected = [sent, ...draft.tried].some((words) => sameWords(words, theirs))
+  const isExpected = [sent, ...draft.tried].some((words) => sameDraft(words, now))
   const media = new Map(theirs.media.map((item) => [item.id, item]))
   const isReady = (picture: Picture) => media.get(siteIdOf(picture))?.state === 'ready'
-  const isLost = (closed || !isExpected) && !sameWords(mine, sent) && !sameWords(mine, theirs)
-  keepNotSent(project, notSentWith(isLost ? mine : undefined, closed ? draft.pictures.filter((picture) => !picture.up && !isReady(picture)) : []))
-  if (closed && !isExpected) draft.makerChanged = { before: draft.makerChanged?.before ?? sent, after: { headline, body } }
-  if (closed || !isExpected) Object.assign(draft, { headline, body })
-  Object.assign(site, { headline, body, version: theirs.version, audience: theirs.audience, posted, handEdited: theirs.handEdited })
+  // The rest of a video goes on by itself, also when the draft is the maker's.
+  const isComing = (picture: Picture) => !!picture.sending && media.has(siteIdOf(picture))
+  const isLost = (closed || !isExpected) && !sameDraft(mine, sent) && !sameDraft(mine, now)
+  keepNotSent(project, notSentWith(isLost ? mine : undefined, closed ? draft.pictures.filter((picture) => !picture.up && !isReady(picture) && !isComing(picture)) : []))
+  if (closed && !isExpected) draft.makerChanged = { before: draft.makerChanged?.before ?? sent, after: now }
+  if (closed || !isExpected) Object.assign(draft, { link: undefined }, now)
+  Object.assign(site, { link: undefined }, now, { version: theirs.version, audience: theirs.audience, posted, handEdited: theirs.handEdited })
 
   draft.removed = draft.removed.filter((id) => media.has(id) && !closed)
-  draft.pictures = draft.pictures.filter((picture) => (picture.up ? media.has(siteIdOf(picture)) : !closed || isReady(picture)))
+  draft.pictures = draft.pictures.filter((picture) => (picture.up ? media.has(siteIdOf(picture)) : !closed || isReady(picture) || isComing(picture)))
+  // Before it can have been dropped, a video that is gone was taken out by the maker. With the outbox gone, its sending stops.
+  const outbox = readOutbox(project.id)
+  const isLate = (picture: Picture) => outbox?.media === siteIdOf(picture) && Date.now() - outbox.at >= DROPPED_AFTER
+  const taken = draft.pictures.filter((picture) => picture.video && picture.sending && !picture.up && !media.has(siteIdOf(picture)) && !isLate(picture))
+  if (taken.length) {
+    draft.pictures = draft.pictures.filter((picture) => !taken.includes(picture))
+    if (taken.some((picture) => siteIdOf(picture) === outbox?.media)) dropOutbox(project.id)
+  }
   for (const picture of draft.pictures) {
     const item = media.get(siteIdOf(picture))
-    if (item?.state === 'ready') Object.assign(picture, { up: true, alt: item.alt })
+    if (item?.state === 'ready') Object.assign(picture, { up: true, alt: item.alt, ...(picture.video && { sending: undefined, width: item.width ?? 16, height: item.height ?? 9 }) })
+    // It didn't get there in time, and that id is used up.
+    else if (!item && picture.video && picture.sending) Object.assign(picture, { sending: undefined, begun: false, siteId: randomUUID() })
   }
-  for (const { id, alt, state, width, height } of theirs.media) {
+  for (const { id, kind, alt, state, width, height } of theirs.media) {
     if (state !== 'ready' || draft.removed.includes(id) || draft.pictures.some((picture) => siteIdOf(picture) === id)) continue
-    draft.pictures.push({ id, alt, width: width ?? 1, height: height ?? 1, up: true })
+    draft.pictures.push({ id, alt, width: width ?? 1, height: height ?? 1, ...(kind === 'video' && { video: true as const }), up: true })
   }
   // In the order the site shows them, and then the ones that aren't there yet.
   const places = [...media.keys()]
   const placeOf = (picture: Picture) => (places.indexOf(siteIdOf(picture)) + places.length + 1) % (places.length + 1)
   draft.pictures.sort((a, b) => placeOf(a) - placeOf(b))
   save()
-  if (posted) rememberPosted(project, draft)
+  if (posted) {
+    rememberPosted(project, draft)
+    dropVideos(project, draft)
+  }
   if (closed) return { at: 'closed', draft }
   return fingerprint(draft) === before ? undefined : { at: 'changed', draft }
 }
@@ -168,17 +189,20 @@ function take(project: Project, draft: Draft, theirs: DraftReply, save = () => s
 /** The draft that is in the way, when the site says which. */
 export const idIn = (error: unknown) => (error as { more?: { id?: string } }).more?.id
 
-const siteIdOf = ({ id, siteId }: Picture) => siteId ?? id
+export const siteIdOf = ({ id, siteId }: Picture) => siteId ?? id
 
 async function sendWords(project: Project, draft: Draft, save: () => void): Promise<void> {
   const { id } = await siteProject(project)
-  const words = { headline: draft.headline, body: draft.body }
-  if (draft.site && sameWords(draft.site, words)) return
-  if (!draft.tried.some((tried) => sameWords(tried, words))) draft.tried = [...draft.tried, words].slice(-10)
+  const words = wordsOf(draft)
+  if (draft.site && sameDraft(draft.site, words)) return
+  if (!draft.tried.some((tried) => sameDraft(tried, words))) draft.tried = [...draft.tried, words].slice(-10)
   // After a try without an answer, `look` has just said that it didn't arrive.
   if (!draft.site) draft.day = today()
   save()
-  const request = { project: id, day: draft.day, draft: draft.id, ...words, agent: draft.agent ?? connectingAgent() }
+  // Only when it changes: a server that is older than links on drafts then has nothing to leave out.
+  const { link = '', ...text } = words
+  const isNewLink = link !== (draft.site?.link ?? '')
+  const request = { project: id, day: draft.day, draft: draft.id, ...text, ...(isNewLink && { link }), agent: draft.agent ?? connectingAgent() }
   let saved: SaveDraftReply
   try {
     saved = await askSite<SaveDraftReply>('PUT', computerRoutes.drafts, { ...request, baseVersion: draft.site?.version ?? null })
@@ -188,9 +212,14 @@ async function sendWords(project: Project, draft: Draft, save: () => void): Prom
       saveProject(project)
       throw refusal('project_gone')
     }
-    throw error
+    if (wordOf(error) !== 'bad_link') throw error
+    // The site knows more reasons against it than this helper. Everything else can still go.
+    draft.link = draft.site?.link
+    save()
+    throw badLink()
   }
-  draft.site = { ...(draft.site ?? blank(project)), ...words, version: saved.version, ready: false }
+  if (isNewLink && saved.link === undefined) Object.assign(draft, { link: undefined, linkNotTaken: true })
+  draft.site = { ...(draft.site ?? blank(project)), link: undefined, ...wordsOf(draft), version: saved.version, ready: false }
   draft.tried = []
   save()
 }
@@ -207,10 +236,11 @@ async function sendPictures(project: Project, draft: Draft, save: () => void): P
     site.ready = false
     draft.removed = draft.removed.filter((id) => id !== mediaId)
     save()
+    if (readOutbox(project.id)?.media === mediaId) dropOutbox(project.id)
   }
   for (const picture of draft.pictures.filter(({ up }) => !up)) {
     try {
-      await sendPicture(project, draft, picture, save)
+      await (picture.video ? startVideo : sendPicture)(project, draft, picture, save)
     } catch (error) {
       const word = wordOf(error)
       if (!word || !ABOUT_THE_PICTURE.includes(word)) throw error
@@ -223,17 +253,23 @@ async function sendPictures(project: Project, draft: Draft, save: () => void): P
     }
   }
 }
-const ABOUT_THE_PICTURE: Word[] = ['no_file', 'wrong_kind', 'too_big', 'private_data_in_picture']
+const ABOUT_THE_PICTURE: Word[] = ['no_file', 'wrong_kind', 'too_big', 'private_data_in_picture', 'one_video', 'video_too_long', 'video_off']
 
 async function sendPicture(project: Project, draft: Draft, picture: Picture, save: () => void): Promise<void> {
   const path = ownPicture(project.id, picture)
   if (!path) throw refusal('no_file', {}, 'A picture of this draft isn’t on this computer any more.')
   const contents = readFileSync(path)
   const finish = async () => {
-    await askSite<MediaReply>('POST', computerRoutes.finishMedia, { mediaId: siteIdOf(picture), stage: picture.stage, bar: picture.bar })
+    const { full } = await askSite<MediaReply>('POST', computerRoutes.finishMedia, {
+      mediaId: siteIdOf(picture), stage: picture.stage, bar: picture.bar, ...(picture.full && { full: true }),
+    })
+    const file = ownPicture(project.id, { file: picture.full })
     picture.up = true
+    // Tried once: the picture is in the draft without it too.
+    picture.full = undefined
     draft.site!.ready = false
     save()
+    if (full && file) await sendFull(siteIdOf(picture), file, full.uploadUrl).catch(() => {})
   }
   if (picture.begun) {
     // The file can have arrived in an earlier try, and the site takes each file only once.
@@ -252,6 +288,39 @@ async function sendPicture(project: Project, draft: Draft, picture: Picture, sav
   })
   if (uploadUrl !== null) await upload(uploadUrl, contents, picture.type!)
   await finish()
+}
+
+/** Gets the video a place on the site, and leaves the sending to the desk. */
+export async function startVideo(project: Project, draft: Draft, picture: Picture, save: () => void, tries = 0): Promise<void> {
+  if (picture.sending) return
+  if (!ownPicture(project.id, picture)) throw refusal('no_file', {}, 'The video of this draft isn’t on this computer any more.')
+  const start = () => askSite<StartMediaReply>('POST', computerRoutes.startMedia, {
+    draft: draft.id, type: picture.type, bytes: picture.bytes, alt: picture.alt, mediaId: siteIdOf(picture), seconds: picture.seconds,
+  }).catch((error) => {
+    // A site that is older than videos from a computer.
+    throw wordOf(error) === 'not_understood' ? refusal('video_off') : error
+  })
+  picture.begun = true
+  save()
+  const { uploadUrl } = await start().catch((error) => {
+    if (wordOf(error) !== 'not_found') throw error
+    picture.siteId = randomUUID()
+    save()
+    return start()
+  })
+  writeOutbox(project.id, { media: siteIdOf(picture), file: picture.file!, link: uploadUrl, api: apiAddress(), at: Date.now(), tries })
+  picture.sending = true
+  draft.site!.ready = false
+  save()
+  await wakeSender()
+}
+
+/** Has the desk send what is waiting. Without a desk, a later answer does this again. */
+export const wakeSender = () => ensureDesk().then((desk) => tellDesk(desk, 'send')).catch(() => false)
+
+async function sendFull(mediaId: string, file: string, uploadUrl: string | null): Promise<void> {
+  if (uploadUrl !== null) await upload(uploadUrl, readFileSync(file), 'image/webp')
+  await askSite<FinishFullReply>('POST', computerRoutes.finishFull, { mediaId })
 }
 
 /** The project on the site. Finds it by its name, and makes it when there is none. */

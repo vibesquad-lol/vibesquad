@@ -77,6 +77,24 @@ test('a photo loses its location and is at most 2000px; an animation stays anima
   }
 })
 
+test('a big still picture also comes in its full size, up to 5120px, without its location; a smaller or a moving one doesn’t', async () => {
+  const photo = await sharp({ create: { width: 6000, height: 3000, channels: 3, background: '#0a7c7a' } })
+    .withExif({ IFD0: { Make: 'Example phone' }, IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '40/1 26/1 46/1' } })
+    .withMetadata({ orientation: 6 }).jpeg().toBuffer()
+  const { width, height, full } = await preparePicture(file(photo))
+  expect([width, height]).toEqual([1000, 2000])
+  expect(inspect(full!)).toMatchObject({ type: 'image/webp', width: 2560, height: 5120, hasPrivateData: false })
+  expect(Buffer.from(full!).toString('latin1')).not.toMatch(/Example|Exif/)
+  expect(inspect((await preparePicture(file(await flat(2400)))).full!)).toMatchObject({ width: 2400, height: 2400 })
+  for (const path of [file(await flat(2000)), file(privatePicture('animation.gif'))]) expect(await preparePicture(path)).not.toHaveProperty('full')
+})
+
+test('a full size that would be more than 10 MB is made smaller until it fits', async () => {
+  const { full } = await preparePicture(file(await noise(5000, 5000).png({ compressionLevel: 0 }).toBuffer()))
+  expect(full!.length).toBeLessThanOrEqual(10 * MB)
+  expect(inspect(full!)!.width).toBeGreaterThan(2000)
+}, 60_000)
+
 test('a still picture can be 10,000 by 10,000, or more than 10 MB, and becomes one that can be sent', { timeout: 60_000 }, async () => {
   const art = await preparePicture(file(await flat(10_000)))
   expect(art).toMatchObject({ width: 2000, height: 2000, animated: false, type: 'image/webp' })
@@ -218,3 +236,16 @@ test('a picture that takes too long says so', async () => {
     short.mockRestore()
   }
 }, 60_000)
+
+test('a stop for time is told as that, whichever thread of libvips speaks first', async () => {
+  const stopped = 'VipsImage: killed for image "temp-9"'
+  const toBuffer = vi.spyOn(sharp.prototype, 'toBuffer')
+  try {
+    for (const message of [`${stopped}\ntimeout: 0% complete`, stopped]) {
+      toBuffer.mockRejectedValueOnce(new Error(message))
+      await expect(preparePicture(file(pictureFixture('picture.png'))), message).rejects.toMatchObject({ word: 'too_big' })
+    }
+  } finally {
+    toBuffer.mockRestore()
+  }
+})

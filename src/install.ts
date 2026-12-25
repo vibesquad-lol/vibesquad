@@ -2,6 +2,7 @@ import {
   chmodSync, copyFileSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync,
 } from 'node:fs'
 import { basename, delimiter, dirname, join } from 'node:path'
+import { SCAN_PROMPT } from '@vibesquad/core'
 import { AGENTS, agent, agentsHere, together, type AgentId, type AgentPlugin, type PluginState } from './agents.ts'
 import { aboutAccount, connectNow, type ConnectReply } from './connect-now.ts'
 import { checkHomeFolder, emptyHomeFolder, installedVersion, kindOf, listOurs } from './folder.ts'
@@ -86,9 +87,9 @@ export async function setup({ say, ask, wait, isPerson }: Talk, only?: AgentId):
   // one, also one that still had the plugin from before: vibesquad's folder can go without it, and nobody was asked since.
   const justAdded = ready.filter((one) => which.isFirst || chosen.added.includes(one))
   const asked = justAdded.every(({ id }) => hasRules(id)) ? [] : justAdded
-  // `drafts allow` is for every agent vibesquad is in, and the maker is asked about these only.
+  // `drafts allow` alone is for every agent vibesquad is in, and the maker is asked about these only.
   const inNow = found.filter(({ agent, plugin }) => ready.includes(agent) || plugin !== 'missing')
-  const named = asked.length === 1 && inNow.length > 1 ? asked[0].id : undefined
+  const named = asked.length === 1 ? asked[0].id : undefined
   // Before the drafts question: drafting comes after connecting. vibesquad is set up by now, also when this doesn't work, and
   // then the first post connects.
   const connecting = await connectNow({ say, ask, wait, isPerson }, inNow.map(({ agent }) => agent.id)).catch((error): ConnectReply => {
@@ -103,6 +104,8 @@ export async function setup({ say, ask, wait, isPerson }: Talk, only?: AgentId):
     // Last, because this is what they do now. A wait that just ended said how it went already.
     const said = connecting.state === 'connected' || connecting.state === 'late'
     say(said ? reply.next : `${aboutAccount()}\n${reply.next}`)
+    const isIn = connecting.state === 'connected' || connecting.state === 'already'
+    if (isIn && (connecting.state === 'connected' || current !== versionIn(places.current()))) say(`\nTo find something to post, say this to your agent:\n\n  ${SCAN_PROMPT}`)
     return reply
   }
   say(`${reply.next}\n${connecting.next}`)

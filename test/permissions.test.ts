@@ -357,13 +357,13 @@ test('without a person there, setup allows nothing, and tells the agent what to 
   const { askTheMaker } = JSON.parse(stdout)
   expect(askTheMaker.question).toBe(question.replace(' [y/N] ', ''))
   expect(askTheMaker.next).toContain('Only after a clear yes to this question')
-  expect(askTheMaker.next).toContain('~/.vibesquad/bin/vibesquad drafts allow')
+  expect(askTheMaker.next).toContain('~/.vibesquad/bin/vibesquad drafts allow claude')
   expect(now()).toBe('{}')
   expect(JSON.parse((await place.cli(packed, ['setup', '--json'])).stdout)).not.toHaveProperty('askTheMaker')
   expect((await place.installed(['uninstall', '--yes'])).code).toBe(0)
   // A person gets one line that is for them.
   const person = await place.cli(packed, ['setup', '--yes'], { extra })
-  expect(person.stdout).toContain('\nClaude Code asks before it writes a draft. To change that: ~/.vibesquad/bin/vibesquad drafts allow\n')
+  expect(person.stdout).toContain('\nClaude Code asks before it writes a draft. To change that: ~/.vibesquad/bin/vibesquad drafts allow claude\n')
   expect(person.stdout).not.toMatch(/the maker|May Claude Code|guide/)
   expect(person.stdout).toContain('Then open a project and say: write a vibesquad post.')
   expect((await place.installed(['uninstall', '--yes'])).code).toBe(0)
@@ -378,7 +378,7 @@ test('vibesquad drafts allow and drafts ask, status, and uninstall', async () =>
   expect(await place.cli(packed, ['drafts', 'allow'])).toMatchObject({ code: 1, stderr: expect.stringContaining('isn\'t set up') })
   expect(existsSync(place.vibesquad)).toBe(false)
   expect((await place.cli(packed, ['setup', '--yes'])).code).toBe(0)
-  expect((await place.installed(['status'])).stdout).toContain('Claude Code asks before it writes a draft. To change that: ~/.vibesquad/bin/vibesquad drafts allow')
+  expect((await place.installed(['status'])).stdout).toContain('Claude Code asks before it writes a draft. To change that: ~/.vibesquad/bin/vibesquad drafts allow claude')
   expect(await place.installed(['drafts', 'allow'])).toMatchObject({ code: 0, stderr: '', stdout: expect.stringContaining('~/.claude/settings.json') })
   expect((await place.installed(['status'])).stdout).toContain('Claude Code may write private drafts without asking. To change that: ~/.vibesquad/bin/vibesquad drafts ask')
   expect(await status()).toMatchObject({ ok: true, drafts: 'allow' })
@@ -426,7 +426,7 @@ test('drafts allow adds the seven Antigravity rules to permissions.allow, and dr
   made()
   expect(RULE_SETS.antigravity.rules).toEqual(AGY_RULES)
   writeAgy(JSON.stringify({ permissions: { allow: ['command(git)', AGY_RULES[1]] } }))
-  expect(describeIn(['antigravity'])).toEqual([{ drafts: 'ask', line: `Antigravity asks before it writes a draft. To change that: ${ALLOW}` }])
+  expect(describeIn(['antigravity'])).toEqual([{ drafts: 'ask', line: `Antigravity asks before it writes a draft. To change that: ${ALLOW} antigravity` }])
   expect(hasRules('antigravity')).toBe(false)
   expect(await allowAgy()).toBe('The rules for that are in ~/.gemini/antigravity-cli/settings.json.\n' +
     `Antigravity may write private drafts without asking now. Creating a project and posting still ask.\nTo undo it: ${ASK}`)
@@ -443,7 +443,7 @@ test('rules from a version with fewer tools still count, and the new one is aske
   made()
   const older = RULES.filter((rule) => !rule.endsWith('save_feedback'))
   writeFileSync(file, JSON.stringify({ permissions: { allow: older } }))
-  expect(describeDrafts()).toEqual({ drafts: 'ask', line: `Claude Code may write private drafts without asking, but still asks before a part of it. To change that: ${ALLOW}` })
+  expect(describeDrafts()).toEqual({ drafts: 'ask', line: `Claude Code may write private drafts without asking, but still asks before a part of it. To change that: ${ALLOW} claude` })
   await allowDrafts()
   expect(JSON.parse(now()).permissions.allow).toEqual([...older, `${own}save_feedback`])
   expect(describeDrafts().drafts).toBe('allow')
@@ -453,7 +453,7 @@ test('Antigravity with the rules from before it could wait for a post is told wh
   made()
   writeAgy(JSON.stringify({ permissions: { allow: AGY_RULES.filter((rule) => !rule.includes('wait_for_post')) } }))
   expect(describeIn(['antigravity'])).toEqual([{ drafts: 'allow', line: 'Antigravity may write private drafts without asking. When you post one, it says so with your next message. ' +
-    `To let it say so right away: ${ALLOW}` }])
+    `To let it say so right away: ${ALLOW} antigravity` }])
 })
 
 test('the rest of Antigravity’s settings.json comes through byte for byte', async () => {
@@ -518,8 +518,8 @@ test('with both agents, one yes adds the rules to both files, and status says ea
   expect(JSON.parse((await place.installed(['drafts', 'ask', '--json'])).stdout)).toMatchObject({ ok: true, drafts: 'ask' })
   expect(existsSync(file)).toBe(false)
   expect(agyNow()).toBe('{"trustedWorkspaces":["/x"]}')
-  expect((await place.installed(['status'])).stdout).toContain(`Claude Code asks before it writes a draft. To change that: ${ALLOW}\n` +
-    `Antigravity asks before it writes a draft. To change that: ${ALLOW}\n`)
+  expect((await place.installed(['status'])).stdout).toContain(`Claude Code asks before it writes a draft. To change that: ${ALLOW} claude\n` +
+    `Antigravity asks before it writes a draft. To change that: ${ALLOW} antigravity\n`)
 })
 
 test('with only Antigravity, setup asks about its rules and never names Claude Code', async () => {
@@ -539,7 +539,7 @@ test('with only Antigravity, an agent that runs setup is told the same question'
   place.set('claude-broken')
   const { askTheMaker } = JSON.parse((await place.cli(packed, ['setup', '--json'])).stdout)
   expect(askTheMaker.question).toBe(agyQuestion.replace(' [y/N] ', ''))
-  expect(askTheMaker.next).toMatch(/ drafts allow$/)
+  expect(askTheMaker.next).toMatch(/ drafts allow antigravity$/)
   expect(existsSync(agyFile())).toBe(false)
 })
 

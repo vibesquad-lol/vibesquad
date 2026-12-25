@@ -60,7 +60,10 @@ function sort(home: string) {
     for (const name of listFolder(join(home, inside))) {
       const path = join(inside, name)
       const kind = kindWeMake(name, inside)
-      if (kind !== kindOf(join(home, path))) (kind ? inTheWay : theirs).push(path)
+      const there = kindOf(join(home, path))
+      // Gone since the folder was listed: another run of the helper let go of its lock, or finished a file.
+      if (there === 'nothing') continue
+      if (kind !== there) (kind ? inTheWay : theirs).push(path)
       else if (!inside && isShared(name)) look(name)
     }
   }

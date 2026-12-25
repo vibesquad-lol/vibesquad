@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, realpathSync } from 'node:fs'
-import { homedir } from 'node:os'
-import { basename, dirname, join, resolve, sep } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { readJson, writeJson } from './files.ts'
 import { homeState, kindOf, listOurs, PROJECT } from './folder.ts'
 import { git, hasOwnSettings, SETTING } from './git.ts'
+import { isIn, isWide } from './looks.ts'
 import { apiAddress, places } from './places.ts'
 import { refusal } from './words.ts'
 
@@ -48,10 +48,8 @@ export const allProjects = () => listOurs('projects').flatMap((id) => readProjec
 /** The project on the site, when it was made there by the address in use now. */
 export const onSite = ({ site }: Project) => (site?.api === apiAddress() ? site : undefined)
 
-const isNever = (folder: string) => folder === '/' || folder === realpath(homedir())
-const isIn = (folder: string, inside: string) => folder === inside || folder.startsWith(inside.endsWith(sep) ? inside : inside + sep)
 
-function realpath(folder: string): string {
+export function realpath(folder: string): string {
   try {
     return realpathSync(folder)
   } catch {
@@ -60,7 +58,7 @@ function realpath(folder: string): string {
 }
 
 /** `top` is this worktree. `main` is the folder that stays when a worktree goes, and `records` the .git folder they share. */
-function repoOf(folder: string): { top: string; main: string; records: string } | null {
+export function repoOf(folder: string): { top: string; main: string; records: string } | null {
   // On a Mac without Apple's tools, running git only opens a window that offers them.
   let up = folder
   while (kindOf(join(up, '.git')) === 'nothing') {
@@ -71,7 +69,7 @@ function repoOf(folder: string): { top: string; main: string; records: string } 
   const { ok, stdout } = git(folder, 'rev-parse', '--show-toplevel', '--git-common-dir')
   const [top, common] = stdout.split('\n')
   // Some people keep their home folder's settings in git. Everything in it would be one project.
-  if (!ok || !top || !common || isNever(realpath(top))) return null
+  if (!ok || !top || !common || isWide(top)) return null
   const shared = realpath(resolve(folder, common))
   return { top: realpath(top), main: basename(shared) === '.git' ? dirname(shared) : shared, records: shared }
 }
@@ -79,18 +77,20 @@ function repoOf(folder: string): { top: string; main: string; records: string } 
 /** The project this folder is part of, or null when nobody said yet. */
 export const projectFor = (folder: string): Project | null => projectAndRecords(folder).project
 
-/** Also where git keeps the records of this folder's repo, when it's in one. */
-export function projectAndRecords(folder: string): { project: Project | null; records?: string } {
+/** `root` is the whole of it. `records` is where git keeps the records of this folder's repo, when it's in one. */
+export function projectAndRecords(folder: string): { project: Project | null; root?: string; records?: string } {
   const here = realpath(folder)
   const repo = repoOf(here)
-  if (repo) {
+  const records = repo?.records
+  const [plain] = allProjects().filter(({ plain }) => plain).flatMap((project) => project.folders
+    .filter((one) => isIn(here, one) && (!repo || isIn(one, repo.top))).map((root) => ({ project, root })))
+    .sort((a, b) => b.root.length - a.root.length)
+  if (repo && !(plain && plain.root !== repo.top)) {
     const { ok, stdout } = git(here, 'config', '--local', '--get', SETTING)
     const project = ok && readProject(stdout.trim())
-    if (project) return { project, records: repo.records }
+    if (project) return { project, root: repo.top, records }
   }
-  const found = allProjects().filter(({ plain }) => plain).flatMap((project) => project.folders
-    .filter((one) => isIn(here, one) && (!repo || isIn(one, repo.top))).map((one) => ({ project, one })))
-  return { project: found.sort((a, b) => b.one.length - a.one.length)[0]?.project ?? null, records: repo?.records }
+  return plain ? { ...plain, records } : { project: null, records }
 }
 
 /** True when the file really is in the same project folder as `folder`, also after following links. */
@@ -99,12 +99,13 @@ export function isInside(folder: string, file: string): boolean {
   return isIn(realpath(file), repoOf(here)?.top ?? here)
 }
 
-/** Remembers that this folder is this project. */
-export function linkProject(folder: string, id: string): void {
+/** Remembers that this folder is this project. `only` is for one that is kept beside others in a repo: then the rest of it isn't. */
+export function linkProject(folder: string, id: string, only?: string | null): void {
   const here = realpath(folder)
-  if (isNever(here)) throw refusal('not_a_project')
+  if (isWide(here)) throw refusal('not_a_project')
   const project = readProject(id)
   if (!project) throw refusal('no_project')
+  if (only) return addFolder(project, only, true)
   const repo = repoOf(here)
   // The setting goes in after the folder is written down, so uninstall always knows about it.
   addFolder(project, repo?.main ?? here, !repo)
@@ -114,7 +115,7 @@ export function linkProject(folder: string, id: string): void {
 /** A repo can be moved and still be known, and uninstall has to find it there. */
 export function rememberFolder(project: Project, folder: string): void {
   const repo = repoOf(realpath(folder))
-  if (repo && !project.folders.includes(repo.main)) addFolder(project, repo.main)
+  if (repo && !project.plain && !project.folders.includes(repo.main)) addFolder(project, repo.main)
 }
 
 function addFolder(project: Project, folder: string, plain = project.plain): void {

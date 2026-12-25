@@ -17,6 +17,9 @@ export function agentOf(agent?: string | null) {
   return { id, creature: CREATURES[id], name: AGENTS[id], words: `the ${CREATURES[id]} (${AGENTS[id]})` }
 }
 
+/** What someone says to their agent to find projects worth a post, where the site and setup offer it. */
+export const SCAN_PROMPT = 'Scan the folder I use for my coding projects for things to share and post on vibesquad.'
+
 /** The database refuses a longer name. */
 export const COMPUTER_NAME_MAX = 60
 export const KEY_PREFIX = 'vsk_'
@@ -58,9 +61,12 @@ export type SaveDraftRequest = {
   body: string
   /** The agent saving it. The server keeps the first one: who started a post never changes. */
   agent?: Agent
+  /** The post's own link. Left out, the draft keeps the one it has, and an empty text takes it away. */
+  link?: string
 }
 export type Marked = PrivateThing & { field: 'headline' | 'body' }
-export type SaveDraftReply = { id: string; version: number; url: string; marked: Marked[] }
+/** `link` is there only when the request had one, and not from a server that is older than links on drafts. */
+export type SaveDraftReply = { id: string; version: number; url: string; marked: Marked[]; link?: string | null }
 
 export type DraftReply = {
   status: 'draft' | 'posted'
@@ -69,13 +75,17 @@ export type DraftReply = {
   body: string
   media: {
     id: string
-    kind: 'picture' | 'animation'
+    kind: 'picture' | 'animation' | 'video'
     width: number | null
     height: number | null
     alt: string
     state: 'uploading' | 'ready'
   }[]
   handEdited: boolean
+  /** Not there from an older server. */
+  link?: string | null
+  /** True when the maker formatted the words, so they have marks in them. Not there from an older server. */
+  formatted?: boolean
   audience: 'friends' | 'friends_of_friends' | 'public'
   url: string
 }
@@ -83,8 +93,8 @@ export type DraftReply = {
 export type ReadyRequest = { version: number }
 export type ReadyReply = { url: string }
 
-/** `mediaId` is an id the helper picked before it sent this. */
-export type StartMediaRequest = { draft: string; type: string; bytes: number; alt: string; mediaId: string }
+/** `mediaId` is an id the helper picked before it sent this. `seconds` is a video's length. */
+export type StartMediaRequest = { draft: string; type: string; bytes: number; alt: string; mediaId: string; seconds?: number }
 /** Without an `uploadUrl` the file is there from an earlier try, and only has to be finished. */
 export type StartMediaReply = { mediaId: string; uploadUrl: string | null; version: number }
 export type FinishMediaRequest = { mediaId: string; stage?: string; bar?: string; full?: true }
@@ -93,8 +103,9 @@ export type RemoveMediaRequest = { mediaId: string }
 /**
  * `full` is there only when `finish` was asked for it and this picture can have a second, full-size file. Without an
  * `uploadUrl` that file is there from an earlier try, and only has to be finished.
+ * `waiting`: a video isn't ready yet. Ask again in a second or so.
  */
-export type MediaReply = { version: number; full?: { uploadUrl: string | null } }
+export type MediaReply = { version: number; waiting?: true; full?: { uploadUrl: string | null } }
 export type FinishFullReply = { full: true }
 
 export type DisconnectReply = { disconnected: true }

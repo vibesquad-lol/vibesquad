@@ -1,5 +1,5 @@
 import { AUDIENCES } from '@vibesquad/core'
-import { type Answer, type Args, changed, givingBack, lastDraft, needProject, refresh, workingQuietly } from './answers.ts'
+import { aboutVideo, type Answer, type Args, changed, givingBack, lastDraft, needProject, refresh, workingQuietly } from './answers.ts'
 import { checkReachable, isConnected } from './api.ts'
 import { openBrowser } from './browser.ts'
 import { accountName, newLink, wasJustConnected } from './connect.ts'
@@ -62,7 +62,7 @@ const isPosted = (draft: Draft): Answer => ({
 })
 const isWaiting = (draft: Draft): Answer => ({
   ok: true, state: 'waiting_for_post', url: draftPage(draft), seenBy: AUDIENCES[draft.site!.audience],
-  next: 'The draft is in the maker’s browser, and only they can post it. Tell them it’s there. Nothing more is needed from you.',
+  next: 'The draft is in the maker’s browser, and only they can post it. Tell them it’s there. Nothing more is needed from you.' + aboutVideo(draft),
 })
 
 /** Gets the draft ready on the site, or makes a link to connect this computer first. */

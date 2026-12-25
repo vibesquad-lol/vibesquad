@@ -24,3 +24,13 @@ export function cleanLink(text: string): string | null {
 
   return `https://${host}${usual ? '' : `:${port}`}${tail === '/' ? '' : tail}`
 }
+
+/** As long as the site keeps (posts_link in the database). */
+const LINK_MAX = 2000
+
+/** What the site would keep for this: the tidied address, '' for nothing typed, or null when it isn't an address. */
+export function tidyLink(text: string): string | null {
+  if (!text.trim()) return ''
+  const link = cleanLink(text)
+  return link && link.length <= LINK_MAX ? link : null
+}

@@ -10,6 +10,7 @@ import { newerVersion } from './update.ts'
 
 const inPlugin = [
   '.claude-plugin/plugin.json', '.mcp.json', 'hooks/hooks.json', 'plugin.json', 'mcp_config.json', 'hooks.json', 'skills/vibesquad-post/SKILL.md',
+  'skills/vibesquad-scan/SKILL.md',
 ]
 /** What a copy can't do without, next to its program. */
 const missingFrom = (folder: string) => ['package.json', 'launcher.sh', 'hook.mjs', ...inPlugin.map((name) => `plugin/plugins/vibesquad/${name}`)]

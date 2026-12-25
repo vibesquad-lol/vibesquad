@@ -1,7 +1,8 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { createReadStream, readFileSync, statSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { pipeline } from 'node:stream'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { finishConnect } from './after-connect.ts'
 import { agentsOf, claim, connectPage, dropShared, HOUR, isJustOpened, isOld, isTheirs, type Link, links, updateLink } from './connect.ts'
@@ -16,6 +17,7 @@ import { loadAssets, type Page } from './pages/page.ts'
 import { previewPage } from './pages/preview.ts'
 import { apiAddress, places, siteAddress } from './places.ts'
 import { allProjects } from './projects.ts'
+import { makeSender } from './send-video.ts'
 import { type Word, wordOf } from './words.ts'
 
 // A small web server on this computer. It shows the preview of a draft, and finishes what Connect started, also when the
@@ -32,6 +34,8 @@ export async function runDesk(name: string, follows: boolean): Promise<void> {
   const codes = new Map<string, string>()
   const jobs = new Map<string, Promise<void>>()
   const heard = new Set<string>()
+  /** False when there is no video to send. */
+  const sendVideos = makeSender()
   let lastUse = Date.now()
 
   // Node looks for connections that are too slow only as often as it's told to here.
@@ -51,9 +55,11 @@ export async function runDesk(name: string, follows: boolean): Promise<void> {
   const secret = follows && before?.port === port ? before.secret : randomBytes(32).toString('base64url')
   writeJson(places.desk(), { port, pid: process.pid, version: myVersion(), secret, name, api: apiAddress(), site: siteAddress() } satisfies Desk)
 
+  // One can have been left halfway.
+  sendVideos()
   setInterval(() => {
     const isWaiting = links().some(({ status, at }) => status === 'waiting' && Date.now() - at < 24 * HOUR)
-    const isIdle = !jobs.size && Date.now() - lastUse > HOUR && !isWaiting
+    const isIdle = !sendVideos() && !jobs.size && Date.now() - lastUse > HOUR && !isWaiting
     if (isIdle || readDesk()?.name !== name || homeState() !== 'ours') process.exit(0)
   }, 60_000)
 
@@ -76,7 +82,7 @@ export async function runDesk(name: string, follows: boolean): Promise<void> {
     if (method !== 'GET' || (headers.origin !== undefined && headers.origin !== `http://127.0.0.1:${port}`)) return nothing(response)
 
     const [, token, picture] = /^\/d\/([\w-]{43})\/([0-9a-f-]{36})?$/.exec(path) ?? []
-    if (token) return showDraft(response, token, picture)
+    if (token) return showDraft(response, token, picture, headers.range)
     // The rest is for a browser that goes to the page itself, and not for one that only looks ahead or that another page asks.
     if (!['navigate', undefined].includes(headers['sec-fetch-mode']) || headers['sec-purpose'] !== undefined) return nothing(response)
     const [, opened] = /^\/c\/([\w-]{43})$/.exec(path) ?? []
@@ -102,10 +108,11 @@ export async function runDesk(name: string, follows: boolean): Promise<void> {
       // Not ours.
     }
     const { do: what, once, proof } = asked
-    if ((what !== 'hello' && what !== 'stop') || typeof once !== 'string' || typeof proof !== 'string' || heard.has(once) ||
+    if ((what !== 'hello' && what !== 'stop' && what !== 'send') || typeof once !== 'string' || typeof proof !== 'string' || heard.has(once) ||
       !isSame(proof, prove(secret, 'ask', port, what, once))) return nothing(response)
     heard.add(once)
     lastUse = Date.now()
+    if (what === 'send') sendVideos()
     if (what === 'stop') {
       response.on('close', () => {
         server.close()
@@ -116,7 +123,7 @@ export async function runDesk(name: string, follows: boolean): Promise<void> {
     reply(response, 200, 'application/json', JSON.stringify({ proof: prove(secret, 'answer', port, what, once) }))
   }
 
-  function showDraft(response: ServerResponse, token: string, picture?: string): void {
+  function showDraft(response: ServerResponse, token: string, picture?: string, range?: string): void {
     for (const project of allProjects()) {
       const draft = drafts(project).find((one) => isSame(previewToken({ secret }, one), token))
       if (!draft) continue
@@ -126,6 +133,7 @@ export async function runDesk(name: string, follows: boolean): Promise<void> {
       }
       const found = draft.pictures.find(({ id }) => id === picture)
       const file = found && ownPicture(project.id, found)
+      if (file && found.video) return play(response, file, found.type!, range)
       return file ? reply(response, 200, found.type!, readFileSync(file)) : nothing(response)
     }
     nothing(response)
@@ -208,13 +216,30 @@ export async function runDesk(name: string, follows: boolean): Promise<void> {
 /** A new try needs a new link. */
 const isOver = (why?: Word) => why === 'code_old' || why === 'code_used' || why === 'code_wrong'
 
+const safely = {
+  'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY',
+  'cross-origin-resource-policy': 'same-origin', 'cross-origin-opener-policy': 'same-origin', 'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
+}
+
 function reply(response: ServerResponse, status: number, type: string, body: string | Buffer, more: Record<string, string> = {}): void {
   response.writeHead(status, {
-    'content-type': type, 'content-length': Buffer.byteLength(body), 'cache-control': 'no-store', 'referrer-policy': 'no-referrer',
-    'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY', 'cross-origin-resource-policy': 'same-origin',
-    'cross-origin-opener-policy': 'same-origin', 'content-security-policy': "default-src 'none'; frame-ancestors 'none'", ...more,
+    ...safely, 'content-type': type, 'content-length': Buffer.byteLength(body), ...more,
   })
   response.end(body)
+}
+
+/** A video, in the parts that a browser asks for: Safari plays none that comes only whole. */
+function play(response: ServerResponse, file: string, type: string, range = ''): void {
+  const { size } = statSync(file)
+  const [, first, last] = /^bytes=(\d*)-(\d*)$/.exec(range) ?? []
+  const start = first ? Number(first) : last ? Math.max(0, size - Number(last)) : 0
+  const end = first && last ? Math.min(Number(last), size - 1) : size - 1
+  const isPart = !!(first || last)
+  if (start > end) return void response.writeHead(416, { 'content-range': `bytes */${size}` }).end()
+  response.writeHead(isPart ? 206 : 200, {
+    ...safely, 'content-type': type, 'content-length': end - start + 1, 'accept-ranges': 'bytes', ...(isPart && { 'content-range': `bytes ${start}-${end}/${size}` }),
+  })
+  pipeline(createReadStream(file, { start, end }), response, () => {})
 }
 
 const send = (response: ServerResponse, status: number, { html, policy }: Page) =>

@@ -3,12 +3,35 @@ import { type Answer, type Args, asksAbout, describe, whyNot, working } from './
 import { askSite, isConnected } from './api.ts'
 import { checkText, markedIn } from './drafts.ts'
 import { holding } from './lock.ts'
-import { places } from './places.ts'
-import { allProjects, linkProject, makeProject, onSite, projectFor, saveProject } from './projects.ts'
+import { partOf } from './looks.ts'
+import { places, show } from './places.ts'
+import { allProjects, linkProject, makeProject, onSite, type Project, projectAndRecords, realpath, repoOf, saveProject } from './projects.ts'
 import { byName, LATER, siteProject } from './site.ts'
 import { refusal, type Word, wordOf } from './words.ts'
 
 const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
+
+/**
+ * The project that this folder is now, and `only` when it's one of several in a repo or a folder. What a folder is called
+ * is never what everything around it is called.
+ */
+function whatIsHere(folder: string, name: string): { now: Project | null; only?: string } {
+  const here = realpath(folder)
+  const { project: now, root } = projectAndRecords(here)
+  if (now && sameName(now.name, name)) return { now }
+  const top = root ?? repoOf(here)?.top
+  if (!top || top === here) return { now }
+  const { own, unclear } = partOf(here, top)
+  if (own) return { now: null, only: own }
+  // Without a repo a folder is known by where it is, so it can be one of its own in there.
+  if (unclear && !repoOf(here)) return { now: null, only: here }
+  if (now) {
+    throw refusal('other_name', { project: describe(now) }, `This folder is a part of the project under project in this answer, which is all of ${show(top)}. ` +
+      `If the maker means that one, use its name. To give all of it another name, give ${show(top)} as folder.`)
+  }
+  if (unclear) throw refusal('no_folder', {}, `This folder is in a repo, and the project would be all of ${show(top)}. Ask the maker if that is what they mean, and then give that as folder.`)
+  return { now }
+}
 
 export async function setupProject(args: Args, folder: string): Promise<Answer> {
   const { name: givenName = '', description: givenDescription, link: givenLink, address } = args
@@ -25,14 +48,14 @@ export async function setupProject(args: Args, folder: string): Promise<Answer> 
   if (link === null) throw refusal('bad_link')
   if (address !== undefined && !isProjectSlug(address)) throw refusal('bad_slug')
 
-  const known = projectFor(folder)
+  const { now: known } = whatIsHere(folder, name)
   let theirs: MeReply | undefined
   if (known && onSite(known) && !known.gone && !sameName(known.name, name)) {
     // Only another project of theirs can take the place of one that is on the site.
     theirs = isConnected() ? await askSite<MeReply>('GET', computerRoutes.me, undefined, { quietly: true }).catch(() => undefined) : undefined
   }
   const project = await holding(places.connectLock(), () => {
-    const now = projectFor(folder)
+    const { now, only } = whatIsHere(folder, name)
     const same = now && sameName(now.name, name) ? now : allProjects().find((one) => sameName(one.name, name))
     const isFixed = now && onSite(now) && !now.gone
     if (!same && isFixed && !(theirs && byName(theirs, name))) {
@@ -46,7 +69,7 @@ export async function setupProject(args: Args, folder: string): Promise<Answer> 
       })
       saveProject(project)
     }
-    linkProject(folder, project.id)
+    linkProject(folder, project.id, only)
     return project
   })
   return working(project, folder, async (project) => {

@@ -34,7 +34,7 @@ export const previewToken = ({ secret }: Pick<Desk, 'secret'>, { id }: Pick<Draf
 export const previewAddress = (desk: Desk, draft: Draft) => `http://127.0.0.1:${desk.port}/d/${previewToken(desk, draft)}/`
 
 /** Says something to the desk. False when nothing answers, or something that isn't our desk. */
-function tell({ port, secret }: Desk, what: 'hello' | 'stop'): Promise<boolean> {
+export function tellDesk({ port, secret }: Desk, what: 'hello' | 'stop' | 'send'): Promise<boolean> {
   // New each time, and the desk takes each only once.
   const once = randomBytes(32).toString('base64url')
   return new Promise((resolve) => {
@@ -60,11 +60,11 @@ const isFor = ({ version, api, site }: Desk) => !isNewer(myVersion(), version) &
 /** The desk, started when there is none. One from before an update is asked to make place. */
 export async function ensureDesk(): Promise<Desk> {
   const running = readDesk()
-  if (running && isFor(running) && await tell(running, 'hello')) return running
+  if (running && isFor(running) && await tellDesk(running, 'hello')) return running
   return holding(places.deskLock(), async () => {
     const desk = readDesk()
     let follows = false
-    if (desk && await tell(desk, isFor(desk) ? 'hello' : 'stop')) {
+    if (desk && await tellDesk(desk, isFor(desk) ? 'hello' : 'stop')) {
       if (isFor(desk)) return desk
       follows = await hasEnded(desk.pid)
     }
@@ -102,7 +102,7 @@ async function hasEnded(pid: number): Promise<boolean> {
 /** For uninstall. Returns a line for the person when it can't tell whether the desk still runs. */
 export async function stopDesk(): Promise<string[]> {
   const desk = homeState() === 'ours' ? readDesk() : null
-  if (!desk || (await tell(desk, 'stop') && await hasEnded(desk.pid)) || !isRunning(desk.pid)) return []
+  if (!desk || (await tellDesk(desk, 'stop') && await hasEnded(desk.pid)) || !isRunning(desk.pid)) return []
   // It doesn't answer. The number can be another program's by now, so only its own name makes it ours to stop.
   const { ok, stdout } = run('ps', ['-ww', '-o', 'args=', '-p', String(desk.pid)], { timeout: 5000 })
   if (!ok && isRunning(desk.pid)) {

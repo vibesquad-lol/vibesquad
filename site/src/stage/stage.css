@@ -34,6 +34,11 @@
   margin-top: 12px;
 }
 
+/* Under a strip with a link it's 4px more, so the headline's tap area (below) never reaches into the strip. */
+.post-card > [data-post-stage]:has(> .post-strip) + :is(.post-title, .post-body) {
+  margin-top: 16px;
+}
+
 /* The words under the board: four lines, then "more" when they go on. A click on them opens the post. */
 .post-body-clamped {
   display: -webkit-box;
@@ -78,6 +83,25 @@
 .post-board-link:focus-visible > .words-board {
   outline: 3px solid currentColor;
   outline-offset: 4px;
+}
+
+/* Words with web addresses in them: the way into the post lies over the board, under the addresses. */
+.post-board-cover {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+.post-board-cover:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 4px;
+}
+.post-address {
+  color: inherit;
+  text-decoration: underline;
+}
+.words-board .post-address {
+  position: relative;
+  z-index: 2;
 }
 
 /* Why someone's post is here, over the byline and in its columns: the icon ends where the face does. */
@@ -390,6 +414,78 @@
   outline: 2px solid;
   object-fit: contain;
 }
+/* The post's link, along the bottom of the stage: one link, 52px high. */
+.post-strip {
+  position: relative;
+  z-index: 2;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 9px 0 14px;
+  border-radius: 0 0 14px 14px;
+  font-size: 16px;
+  line-height: 22px;
+  text-decoration: none;
+}
+a.post-strip:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: -4px;
+}
+.post-strip-chain {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-right: -4px;
+}
+.post-strip-address {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+}
+/* The name is cut at its start, because its end says whose site it is. */
+.post-strip-address > b {
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  direction: rtl;
+  font-weight: normal;
+  text-align: left;
+  text-overflow: ellipsis;
+}
+.post-strip-address > span {
+  flex: 0 1000 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.post-strip-try {
+  box-sizing: border-box;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 0 13px;
+  border: 1.5px solid;
+  border-radius: 17px;
+  font-size: 17px;
+  white-space: nowrap;
+}
+.post-strip-out {
+  flex: none;
+  width: .72em;
+  height: .72em;
+}
+@media (hover: hover) {
+  a.post-strip:hover > .post-strip-address {
+    text-decoration: underline;
+  }
+}
 .picture-arrow {
   padding: 0;
   border: 0;
@@ -549,7 +645,7 @@
   max-width: none;
   transform: none;
 }
-[data-view="crew"] .picture-board-beside > :is(img, .picture-open) {
+[data-view="crew"] .picture-board-beside > :is(img, .picture-open, .video-holder) {
   transform: rotate(-1.4deg);
 }
 [data-view="crew"] .picture-board-beside > .crew {
@@ -576,9 +672,86 @@
   outline-offset: 4px;
 }
 
+/* A video: its still, and over it the clip once its first frame is drawn. */
+.video-holder {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+.video-open {
+  position: relative;
+  cursor: pointer;
+}
+.video-clip {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  outline: 2px solid;
+  opacity: 0;
+}
+/* The still isn't quite the first frame, so one becomes the other. */
+.video-clip[data-drawn] {
+  opacity: 1;
+  transition: opacity 150ms linear;
+}
+.video-mark {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin: -28px 0 0 -28px;
+  border-radius: 50%;
+  opacity: .82;
+}
+.video-mark svg {
+  width: 30px;
+  height: 30px;
+  margin-left: 2px;
+}
+/* 44px to tap, drawn smaller in the corner across from the crew, and over it when its characters are big. */
+.video-sound {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.video-sound > span {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  opacity: .82;
+}
+.video-sound svg {
+  width: 18px;
+  height: 18px;
+}
+.video-sound:focus-visible {
+  outline: none;
+}
+.video-sound:focus-visible > span {
+  outline: 2px solid;
+  outline-offset: 2px;
+  opacity: 1;
+}
+
 @media (max-width: 640px) {
   .post-title { font-size: 25px; }
   [data-post-stage] { border-radius: 12px; }
+  .post-strip { border-radius: 0 0 12px 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .crew-member { animation: none; }
@@ -610,7 +783,10 @@ html:has(.picture-viewer[open]) {
   flex-direction: column;
   color: var(--viewer-white);
   background: color-mix(in srgb, var(--viewer-ink) 92%, transparent);
+  overflow: hidden;
   overscroll-behavior: contain;
+  /* A pinch on the bar or the margins never zooms the page; the stage handles its own. */
+  touch-action: none;
   animation: picture-viewer-in 150ms ease-out;
   transition: opacity 150ms ease-in;
 }
@@ -628,11 +804,26 @@ html:has(.picture-viewer[open]) {
 }
 .picture-viewer-top {
   position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: center;
   min-height: 64px;
   padding: 0 8px;
+}
+/* Zoomed, the picture spreads under the bar: a see-through band keeps the count and Close easy to see. */
+.picture-viewer-top::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: color-mix(in srgb, var(--viewer-ink) 72%, transparent);
+  opacity: 0;
+  transition: opacity 150ms ease-out;
+  pointer-events: none;
+}
+.picture-viewer[data-zoomed] .picture-viewer-top::before {
+  opacity: 1;
 }
 .picture-viewer-top p {
   margin: 0;
@@ -661,13 +852,40 @@ html:has(.picture-viewer[open]) {
 .picture-viewer-picture {
   position: relative;
 }
-.picture-viewer-picture img {
+/* Where a zoom glides or springs to once the fingers let go. */
+.picture-viewer-picture[data-gliding] {
+  transition: transform 450ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.picture-viewer-picture :is(img, video, canvas) {
   position: absolute;
   inset: 0;
   display: block;
   width: 100%;
   height: 100%;
   max-width: none;
+}
+.video-failed {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 12px;
+  text-align: center;
+}
+.video-failed p {
+  margin: 0;
+  font-size: 17px;
+}
+.video-failed button {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 2px solid;
+  border-radius: 10px;
+  color: inherit;
+  background: none;
+  font: inherit;
+  cursor: pointer;
 }
 .picture-viewer .picture-arrow {
   position: absolute;
@@ -686,7 +904,9 @@ html:has(.picture-viewer[open]) {
   right: 0;
 }
 @media (prefers-reduced-motion: reduce) {
-  .picture-viewer {
+  .picture-viewer,
+  .picture-viewer-picture[data-gliding],
+  .picture-viewer-top::before {
     animation: none;
     transition: none;
   }
@@ -705,4 +925,76 @@ html:has(.picture-viewer[open]) {
 .post-byline-auto svg {
   width: 0.6em;
   height: 0.8em;
+}
+
+/*
+ * Several pictures: a row the browser scrolls sideways and snaps, one slide per picture. A scrolling row clips on every
+ * side, so the slot's room (the band for the count at the top, the tint for the crew's feet) moves onto each slide, and
+ * the crew stays inside it. In a draft's preview there is no row, and the slot keeps its room.
+ */
+[data-post-stage] > [data-board-slot]:has(> .picture-row) {
+  min-height: 0;
+  padding: 0;
+}
+.picture-row {
+  display: flex;
+  align-self: stretch;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  /* A trackpad swipe at either end never means Back. */
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.picture-row::-webkit-scrollbar {
+  display: none;
+}
+.picture-slide {
+  --band: 56px;
+  box-sizing: border-box;
+  flex: 0 0 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: calc(59.955cqw + var(--band));
+  padding: var(--band) 0 14.5cqw;
+  scroll-snap-align: center;
+  /* A flick moves one picture. */
+  scroll-snap-stop: always;
+}
+[data-view="crew"] .picture-slide {
+  min-height: calc(63cqw + var(--band));
+  padding-bottom: 28.5cqw;
+}
+[data-view="crew"] .picture-slide:has(.picture-board-beside) {
+  padding-bottom: 7cqw;
+}
+/* At the first picture there's no Previous, at the last no Next; each keeps its room so the count stays put. */
+.picture-arrow[data-end] {
+  visibility: hidden;
+}
+/* Phones swipe: the arrows leave the eye but stay for screen readers, and the count's band is smaller. */
+@media not ((hover: hover) and (pointer: fine)) {
+  [data-picture-count] > .picture-arrow {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  /* A keyboard on a tablet: the arrow it reaches shows. */
+  [data-picture-count] > .picture-arrow:focus-visible {
+    position: static;
+    width: 44px;
+    height: 44px;
+    clip-path: none;
+  }
+  [data-post-stage] [data-picture-count] {
+    padding: 4px 10px;
+  }
+  .picture-slide {
+    --band: 44px;
+  }
 }

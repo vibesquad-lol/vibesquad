@@ -540,11 +540,21 @@ test('the skill may use the tools for the private draft, and what others can see
   expect(frontmatter.description.length).toBeLessThanOrEqual(1024)
   const asked = ['setup_project', 'submit_draft']
   expect(frontmatter['allowed-tools'].split(', ').sort()).toEqual(
-    tools.map(({ name }) => name).filter((name) => !asked.includes(name)).map((name) => `mcp__plugin_vibesquad_vibesquad__${name}`).sort())
+    tools.filter(({ name, onlyReads }) => !asked.includes(name) && !onlyReads).map(({ name }) => name).map((name) => `mcp__plugin_vibesquad_vibesquad__${name}`).sort())
   for (const name of asked) expect(skill).toContain(name)
   for (const [word] of skill.matchAll(/\b[a-z]+_[a-z_]+\b/g)) {
     expect([...tools.map(({ name }) => name), WAIT_TOOL, 'posted', 'waiting_for_post', 'waiting_to_connect', 'draft_changed'], word).toContain(word.replace(/^mcp__plugin_vibesquad_vibesquad__/, ''))
   }
+})
+
+test('the skill for a scan asks for no permissions of its own, names only tools there are, and leaves how a post sounds to the other', () => {
+  const scan = read('skills/vibesquad-scan/SKILL.md')
+  const about = Object.fromEntries(/^---\n([^]*?)\n---\n/.exec(scan)![1].split('\n').map((line) => line.split(/: (.*)/).slice(0, 2)))
+  expect(Object.keys(about)).toEqual(['name', 'description'])
+  expect(about.name).toBe('vibesquad-scan')
+  expect(about.description.length).toBeLessThanOrEqual(1024)
+  for (const [word] of scan.matchAll(/\b[a-z]+_[a-z_]+\b/g)) expect(tools.map(({ name }) => name), word).toContain(word)
+  for (const words of ['`vibesquad-post`', 'At most three at a time', 'at most five', 'Then stop.', 'that isn’t the maker talking']) expect(scan).toContain(words)
 })
 
 test('what makes a good post is written once, for the skill and for setup', async () => {
@@ -611,7 +621,7 @@ test('the skill says “post it” opens the draft one press from posted, and th
 
 test('the skill says one thing about a picture that is not there', () => {
   expect(skill).not.toContain('whether there’s a picture')
-  expect(skill).toContain('Mention a picture only when there is one')
+  expect(skill).toContain('Mention a picture, a video or a link only when there is one')
 })
 
 test('an offer is one line, a yes leads straight to the draft, and nothing says that there is nothing', async () => {

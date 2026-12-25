@@ -2,21 +2,23 @@ import { realpathSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { AUDIENCES, hasVisible, type MeReply, computerRoutes, POST, tidy } from '@vibesquad/core'
 import {
-  type Answer, type Args, asksAbout, changed, describe, lastDraft, needProject, refresh, refused, view, whyNot, working,
+  aboutVideo, type Answer, type Args, asksAbout, changed, describe, lastDraft, needProject, refresh, refused, sayVideoProblem, view, whyNot, working,
 } from './answers.ts'
 import { askSite, isConnected } from './api.ts'
 import { accountName, rememberAccount } from './connect.ts'
 import {
-  addPicture, checkText, checkWords, currentDraft, type Draft, fingerprint, forgetDraft, isAllSent, isOfEarlierDay, isOpen, type Marked, markedIn,
-  markedInDraft, newDraft, postedLately, sameWords, saveDraft, setAside, tidyPictures, today,
+  addPicture, addVideo, checkLink, checkText, checkWords, currentDraft, type Draft, fingerprint, forgetDraft, isAllSent, isOfEarlierDay, isOpen, type Marked, markedIn,
+  markedInDraft, newDraft, postedLately, sameDraft, saveDraft, setAside, tidyPictures, today,
 } from './drafts.ts'
 import { readJson, writeJson } from './files.ts'
 import { homeState } from './folder.ts'
 import { log, withoutKeys } from './log.ts'
 import { preparePicture } from './picture.ts'
+import { checkVideo, isVideo } from './video.ts'
 import { Problem } from './places.ts'
 import { isInside, noteMode, onSite, type Project, projectFor, projectPath } from './projects.ts'
 import { setupProject } from './setup-project.ts'
+import { listProjects } from './scan.ts'
 import { LATER, sync, type Synced } from './site.ts'
 import { submitDraft } from './submit.ts'
 import { SAID_LENGTH, saveFeedback, voiceFor } from './voice.ts'
@@ -36,6 +38,8 @@ export type Tool = {
   opensWorld: boolean
   /** True when it only changes the maker's own private draft, notes and feedback, so they can allow it once for always. */
   isPrivate: boolean
+  /** True when it changes nothing, here or anywhere. */
+  onlyReads?: boolean
   run(args: Args, folder: string): Promise<Answer>
 }
 
@@ -83,27 +87,38 @@ export const tools: Tool[] = [
     takes: {
       'headline*': `The big words, at most ${POST.headlineMax} characters`,
       body: `The words under it, at most ${POST.bodyMax} characters. Leaving it out takes the words that were there away`,
+      link: 'The post’s own link: the public web address where people can see or try the very thing the post is about. Only one you are sure is public. Leaving it out keeps the ' +
+        'link that is there, and an empty text takes it away',
       version: 'The version from the last answer. Leave it out for a new draft',
     },
     run: previewDraft,
   },
   {
-    name: 'attach_media', command: 'attach', title: 'Add a picture to the draft', opensWorld: false, isPrivate: true,
+    name: 'attach_media', command: 'attach', title: 'Add a picture or a video to the draft', opensWorld: false, isPrivate: true,
     description: 'Adds a picture or a moving picture from this computer to the draft: PNG, JPEG, WebP or GIF, and four to a ' +
-      'post. A picture can be up to 100 MB and 268 million pixels, and the copy in the draft is made at most 2000 pixels on each side. A moving one can be up to 10 MB. Look at it yourself first, because private things in the picture itself stay in it. Hidden data, like where a photo was taken, is taken out.',
-    takes: { 'file*': 'The full path of the picture', 'alt*': 'What is in it, for people who can’t see it, at most 500 characters' },
+      'post. A picture can be up to 100 MB and 268 million pixels, and it’s made at most 2000 pixels on each side for the post. People who open a bigger one see it with up to 5120. A moving one can be up to 10 MB. Look at it yourself first, because private things in the picture itself stay in it. Hidden data, like where a photo was taken, is taken out. ' +
+      'Or adds a video: MP4, MOV or WebM, at most 3 minutes and 1 GB, and alone in a post. Only one that the maker named or that you recorded, and if you can’t watch it, tell the maker that you didn’t. It’s sent after this answers.',
+    takes: { 'file*': 'The full path of the picture or video', 'alt*': 'What is in it, for people who can’t see it, at most 500 characters' },
     run: attachMedia,
   },
   {
-    name: 'remove_media', command: 'remove', title: 'Take a picture out of the draft', opensWorld: false, isPrivate: true,
-    description: 'Takes a picture out of the draft. The file on this computer stays.',
-    takes: { 'mediaId*': 'The picture’s id, from attach_media or get_status' }, run: removeMedia,
+    name: 'remove_media', command: 'remove', title: 'Take a picture or a video out of the draft', opensWorld: false, isPrivate: true,
+    description: 'Takes a picture or a video out of the draft. The file on this computer stays.',
+    takes: { 'mediaId*': 'Its id, from attach_media or get_status' }, run: removeMedia,
   },
   {
     name: 'submit_draft', command: 'submit', title: 'Ask the maker to post it', opensWorld: true, isPrivate: false,
     description: 'Opens the draft in the maker’s browser, where only they can post it. If this computer isn’t connected to their account yet, ' +
       'the page asks them to connect it first. Posting also opens the project to the people who can see the post, if they couldn’t see it yet. Call it when the maker wants to post. Waits up to 45 seconds for them.',
     takes: { 'version*': 'The version you showed the maker' }, run: submitDraft,
+  },
+  {
+    name: 'list_projects', command: 'scan', title: 'List the projects in a folder', opensWorld: false, isPrivate: false, onlyReads: true,
+    description: 'For when the maker asks to scan or look through their projects for things to share or post. Lists the projects in one folder of this computer, and one level down in folders that ' +
+      'group them: name, the README’s first lines, when each was last worked on, how much of it the maker made, an address or pictures it has, and whether it’s on vibesquad. Only for a folder ' +
+      'the maker agreed to. Without in it looks at nothing, and says which folders are likely, to ask about. It leaves out copies, worktrees and what others made. It changes nothing, runs none of ' +
+      'their code, opens no .env or key files, and sends nothing.',
+    takes: { in: 'The full path of the folder that the maker said they keep their projects in. Never their home folder' }, run: listProjects,
   },
 ]
 
@@ -180,6 +195,7 @@ async function getStatus(folder: string): Promise<Answer> {
       on_vibesquad: 'The draft is saved to the maker’s account, and only they can see it. When they want to post it, use submit_draft (vibesquad submit).',
       waiting_for_post: 'The draft is in the maker’s browser, waiting for them to post it.',
     }[state ?? 'none']
+    const problem = draft ? sayVideoProblem(project, draft) : ''
     return withVoice({
       ...about, project: describe(project), mode: project.mode ?? null,
       draft: draft && {
@@ -188,7 +204,7 @@ async function getStatus(folder: string): Promise<Answer> {
       },
       posted: postedLately(project),
       notes: notesOf(project).slice(-20),
-      next: (why ? `${refusal(why).message} What is here is what was saved on this computer.` : next) +
+      next: (why ? `${refusal(why).message} What is here is what was saved on this computer.` : next) + problem + (draft ? aboutVideo(draft) : '') +
         (draft && isOpen(draft) && isOfEarlierDay(draft)
           ? ' It’s from an earlier day. For a new story, use preview_draft (vibesquad draft preview) without its version.' : ''),
     }, project)
@@ -222,16 +238,18 @@ async function saveNote({ text = '' }: Args, folder: string): Promise<Answer> {
   })
 }
 
-async function previewDraft({ headline = '', body = '', version }: Args, folder: string): Promise<Answer> {
+async function previewDraft({ headline = '', body = '', link: givenLink, version }: Args, folder: string): Promise<Answer> {
   const project = needProject(folder)
-  const words = checkWords({ headline, body })
+  const text = checkWords({ headline, body })
+  const link = givenLink === undefined ? undefined : checkLink(givenLink)
   return working(project, folder, async (project) => {
     const saved = currentDraft(project)
     // Also one that is closed, to know what of it arrived before another takes its place.
     const { draft: last, why } = saved && (isOpen(saved) || !isAllSent(saved)) ? await refresh(project, saved) : {}
     const isTheirs = !!last && version === fingerprint(last)
     let draft = last && isOpen(last) && (isTheirs || !isOfEarlierDay(last)) ? last : null
-    if (draft && !isTheirs && !sameWords(draft, words)) return changed(draft)
+    const words = { ...text, link: (link ?? draft?.link) || undefined }
+    if (draft && !isTheirs && !sameDraft(draft, words)) return changed(draft)
     if (last && !draft) setAside(project, last)
     draft ??= newDraft(words)
     Object.assign(draft, words)
@@ -256,14 +274,21 @@ async function send(project: Project, draft: Draft, more: { marked?: Marked[]; m
       throw refusal('draft_gone')
   }
   tidyPictures(project)
+  const { linkNotTaken } = draft
+  if (linkNotTaken) {
+    draft.linkNotTaken = undefined
+    saveDraft(project, draft)
+  }
   const why = synced.at === 'here' ? synced.why : undefined
   return {
     ok: true, ...more, ...await view(draft), sent: synced.at === 'site', ...whyNot(why),
     next: (!why ? 'The draft is saved to the maker’s account, and only they can see it. Give them the url. When they want to post it, use submit_draft (vibesquad submit) with this version.'
       : why !== 'not_connected' ? `${refusal(why).message} The url shows it.`
       : 'The draft is on this computer only, and nothing was sent. Give the maker the url to look at. When they want to post it, use submit_draft (vibesquad submit) with this version.') +
+      aboutVideo(draft) + sayVideoProblem(project, draft) +
+      (linkNotTaken ? ' vibesquad didn’t take the link, and the draft is there without it. The maker can add it to the draft on vibesquad.' : '') +
       asksAbout(more.marked, 'in a post') +
-      (more.from ? ' The picture came from outside this project’s folder, from the file under from. Check that the maker means that one.' : ''),
+      (more.from ? ' The file came from outside this project’s folder, from the place under from. Check that the maker means that one.' : ''),
   }
 }
 
@@ -278,19 +303,22 @@ async function openDraft(project: Project): Promise<{ draft: Draft; isChanged: b
 async function attachMedia({ file = '', alt: given = '' }: Args, folder: string): Promise<Answer> {
   const project = needProject(folder)
   const alt = tidy(given, 1000)
-  if (!alt) throw refusal('missing', {}, 'Say what is in the picture, for people who can’t see it.')
+  if (!alt) throw refusal('missing', {}, 'Say what is in the picture or video, for people who can’t see it.')
   checkText('alt', alt, 500)
   lastDraft(project)
   const path = resolve(folder, file)
-  const prepared = await preparePicture(path)
+  const video = await isVideo(path)
+  if (video) await checkVideo(path)
+  const prepared = video ? null : await preparePicture(path)
   // A link in the project can go anywhere.
   const isOurs = dirname(path) === projectPath(needProject(folder).id, 'pictures')
   const from = isOurs || isInside(folder, path) ? undefined : realpathSync(path)
   return working(project, folder, async (project) => {
     const { draft, isChanged, why } = await openDraft(project)
     if (isChanged) return changed(draft)
+    if (draft.pictures.some((one) => one.video) || (video && draft.pictures.length)) throw refusal('one_video')
     if (draft.pictures.length >= POST.mediaMax) throw refusal('too_many_pictures')
-    const { id } = addPicture(project, draft, prepared, alt)
+    const { id } = prepared ? addPicture(project, draft, prepared, alt) : await addVideo(project, draft, path, alt)
     saveDraft(project, draft)
     const marked = markedIn('alt', alt).map((one) => ({ ...one, mediaId: id }))
     return send(project, draft, { mediaId: id, marked, ...(from && { from }) }, why)

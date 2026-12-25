@@ -43,7 +43,8 @@ test('news of a draft is for the kind of agent that wrote it, and a question can
 })
 
 test('an agent that heard it from a tool isn’t told again', async () => {
-  await leaveDraftNews(plants, { id: 'a' }, 'posted', now)
+  // At the real time: forgetDraftNews goes by that, and drops what is a day old.
+  await leaveDraftNews(plants, { id: 'a' }, 'posted')
   await forgetDraftNews(plants, 'another')
   expect(existsSync(file)).toBe(true)
   await forgetDraftNews(plants, 'a')

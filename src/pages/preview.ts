@@ -1,7 +1,8 @@
 import { agentOf, AUDIENCES, findPrivateThings, postBoard, postColors, wordsCard } from '@vibesquad/core'
+import { linkName } from '../../site/src/stage/post-link.ts'
 import { boardSize, stageSize } from '../../site/src/stage/layout.ts'
 import { theme } from '../../site/src/theme.ts'
-import { type Draft, fingerprint, isAllSent, markedInDraft, ownPicture, type Picture } from '../drafts.ts'
+import { type Draft, fingerprint, isAllSent, isOnItsWay, markedInDraft, ownPicture, type Picture } from '../drafts.ts'
 import type { Project } from '../projects.ts'
 import { draftPage, postPage } from '../site.ts'
 import { escape, loadAssets, page, type Page } from './page.ts'
@@ -32,7 +33,7 @@ const round = (value: number) => Math.round(value * 100) / 100
 const crewWidth = 18
 
 export function previewPage(project: Project, draft: Draft): Page {
-  const { headline, body, pictures, site } = draft
+  const { headline, body, link, pictures, site } = draft
   const agent = agentOf(draft.agent)
   const { creatures } = loadAssets()
   // What goes big on the board, and what reads below it, as the site's card has it.
@@ -47,9 +48,9 @@ export function previewPage(project: Project, draft: Draft): Page {
   const crew = `<div class="crew"><div class="crew-member"><img src="${creatures[agent.creature]}" alt="The ${agent.creature} (${agent.name})"></div></div>`
 
   /** A stage in a color of its own, with something on it. */
-  const onStage = (name: string, color: string, inside: string) => {
+  const onStage = (name: string, color: string, inside: string, strip = '') => {
     style.push(`.${name}{background:${color}}`)
-    return `<div data-post-stage class="${name}">${inside}</div>`
+    return `<div data-post-stage class="${name}">${inside}${strip}</div>`
   }
   const pictureOn = (picture: Picture, index: number, corner: string) => {
     const { width, height } = boardSize({ w: Math.max(1, picture.width), h: Math.max(1, picture.height) }, stageSize)
@@ -57,9 +58,11 @@ export function previewPage(project: Project, draft: Draft): Page {
     style.push(`.b${index}{width:${round(wide)}%;aspect-ratio:${round(width)}/${round(height)}}`)
     const beside = corner && (100 - Math.min(wide, 88)) / 2 >= crewWidth + 3 ? ' picture-board-beside' : ''
     const shown = ownPicture(project.id, picture)
-      ? `<div class="picture-board${beside} b${index}"><img src="${picture.id}" alt="${escape(picture.alt)}">${corner}</div>`
+      ? `<div class="picture-board${beside} b${index}">${picture.video
+        ? // Without a time, Safari shows nothing until it plays.
+        `<video src="${picture.id}#t=0.1" aria-label="${escape(picture.alt)}" controls muted playsinline preload="metadata"></video>` : `<img src="${picture.id}" alt="${escape(picture.alt)}">`}${corner}</div>`
       // A picture the site already has stays in the post. One that never went up is taken out of the draft when it's sent.
-      : `<div class="picture-fallback"><p class="missing">The picture isn’t on this computer. ${picture.up ? 'It’s still in the post.' : 'It won’t be in the post.'}</p>${corner}</div>`
+      : `<div class="picture-fallback"><p class="missing">The ${picture.video ? 'video' : 'picture'} isn’t on this computer. ${picture.up ? 'It’s still in the post.' : 'It won’t be in the post.'}</p>${corner}</div>`
     const position = pictures.length > 1 ? `<div class="position">${index + 1} of ${pictures.length}</div>` : ''
     const kind = corner ? ' data-board-kind="pictures"' : ''
     return `<div data-board-slot="${pictures.length > 1 ? 'carousel' : 'single'}"${kind}>${shown}${position}</div>`
@@ -73,6 +76,15 @@ export function previewPage(project: Project, draft: Draft): Page {
     const tag = heading ? 'h2' : 'p'
     return `<div data-board-slot="single" data-board-kind="words"><div class="words-board${heading && lines.length <= 5 ? ' words-board-tilt' : ''}"><${tag} class="words-board-text" dir="auto">${words(big)}</${tag}>${crew}</div></div>`
   }
+
+  // The post's link along the bottom of the stage, as LinkStrip draws it in a draft's preview: it goes nowhere.
+  const linked = linkName(link)
+  if (linked) {
+    const floor = theme.stage.floor[stage] ?? `color-mix(in srgb,${stage} 83%,${theme.color.ink})`
+    const ink = theme.stage.ink[stage] ?? theme.color.plum
+    style.push(`.post-strip{background:${floor}}.post-strip-try{color:${ink};border-color:color-mix(in srgb,${ink} 45%,transparent)}`)
+  }
+  const strip = linked ? `<div class="post-strip"><span class="post-strip-address" dir="ltr"><b><bdi dir="ltr">${words(linked.name)}</bdi></b>${linked.rest && `<span><bdi dir="ltr">${words(linked.rest)}</bdi></span>`}</span><span class="post-strip-try">Try it</span></div>` : ''
 
   // Line 1 is you; a draft has no time yet. Line 2 wraps only between its pieces, each "·" with the piece after it.
   const pieces = [
@@ -88,10 +100,11 @@ export function previewPage(project: Project, draft: Draft): Page {
   const title = board.kind === 'pictures' && board.title ? `<h2 class="post-title" dir="auto">${words(board.title)}</h2>\n` : ''
   const below = board.below ? `<p class="post-body" dir="auto">${words(board.below)}</p>\n` : ''
   // Each picture's description, in one quiet box after the whole post, so the post comes first and the box marks its end.
+  const what = pictures[0]?.video ? 'Video' : 'Picture'
   const described = pictures.length ? `<section class="described">
-${pictures.map(({ alt }, index) => `<h2>${pictures.length > 1 ? `Picture ${index + 1} description` : 'Picture description'}</h2>
+${pictures.map(({ alt }, index) => `<h2>${pictures.length > 1 ? `Picture ${index + 1} description` : `${what} description`}</h2>
 <p class="said" dir="auto">${words(alt)}</p>`).join('\n')}
-<p class="hint">It’s what people who can’t see the ${pictures.length > 1 ? 'pictures' : 'picture'} hear.</p>
+<p class="hint">It’s what people who can’t see the ${pictures.length > 1 ? 'pictures' : what.toLowerCase()} hear.</p>
 </section>
 ` : ''
   const others = pictures.slice(1).map((picture, index) => `<figure class="picture alone">
@@ -103,7 +116,7 @@ ${onStage(`s${index + 1}`, isColor(picture.stage) ? picture.stage : stage, pictu
 <p class="lead">${where(draft)}</p>
 ${!site?.posted && markedInDraft(draft).length ? '<p class="note">The <mark>marked</mark> parts look private. If they don’t belong in a post, ask your agent to take them out.</p>\n' : ''}<article class="post-card" aria-label="Post preview">
 ${byline}
-${onStage('s0', stage, board.kind === 'words' ? wordsOn(board.big, board.heading) : pictureOn(pictures[0], 0, crew))}
+${onStage('s0', stage, board.kind === 'words' ? wordsOn(board.big, board.heading) : pictureOn(pictures[0], 0, crew), strip)}
 ${title}${below}</article>
 ${others.length ? `<h2 class="small">${others.length === 1 ? 'The other picture' : 'The other pictures'}</h2>\n${others.join('\n')}\n` : ''}${described}${site?.posted ? '' : '<p class="after">To change it, tell your agent.</p>\n'}
 <p class="version">Version ${fingerprint(draft)}</p>
@@ -114,6 +127,7 @@ ${others.length ? `<h2 class="small">${others.length === 1 ? 'The other picture'
 function where(draft: Draft): string {
   const link = (address: string, text: string) => `<a href="${escape(address)}">${text}</a>`
   if (draft.site?.posted) return `You posted it. ${link(postPage(draft), 'See the post')}.`
+  if (isAllSent(draft) && isOnItsWay(draft)) return `It’s on your account, and the video is still on its way there. Nobody else sees it until you post it. ${link(draftPage(draft), 'Go to it')}.`
   if (isAllSent(draft)) return `It’s on your account, and nobody else sees it until you post it there. ${link(draftPage(draft), 'Go to it')}.`
   if (draft.site) return 'What you see here is on this computer only. Your account has an older version. Nobody else sees either until you post it.'
   return 'It’s on this computer only. Nobody else sees it until you post it.'

@@ -56,7 +56,9 @@ export function voiceFor(project?: Pick<Project, 'id'>) {
 export async function learnFrom(project: Project, draft: Draft): Promise<void> {
   const { site, makerChanged, learned: last, day } = draft
   const words = { headline: draft.headline, body: draft.body }
-  const was = site?.handEdited ? makerChanged?.before : undefined
+  const { headline = '', body = '' } = makerChanged?.before ?? {}
+  // The link isn't how they sound.
+  const was = site?.handEdited && makerChanged ? { headline, body } : undefined
   const isTheirs = was !== undefined && !sameWords(was, words) && words.headline.trim() !== ''
   if ((!isTheirs && !last) || (last && sameWords(last, words)) || findSecret(`${words.headline}\n${words.body}`)) return
   try {

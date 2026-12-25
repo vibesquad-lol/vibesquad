@@ -51,7 +51,7 @@ ${refresh ? '<meta http-equiv="refresh" content="1">\n' : ''}<title>${title} · 
 </body>
 </html>
 `,
-    policy: `default-src 'none'; style-src 'sha256-${hash}'; img-src 'self' data:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+    policy: `default-src 'none'; style-src 'sha256-${hash}'; img-src 'self' data:; media-src 'self'; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
   }
 }
 
@@ -94,10 +94,14 @@ h1{margin:0;font:42px/45px ${font.heavy};letter-spacing:-.6px;text-wrap:balance}
 .post-byline-block{grid-template-columns:minmax(0,1fr)}
 [data-post-stage],[data-board-slot]{position:relative;display:flex;flex-direction:column}
 .picture-board img{outline-color:${color.ink}}
+.crew{pointer-events:none}
+.picture-board video{display:block;width:100%;height:100%;object-fit:contain;background:${color.ink}}
 .picture-fallback{background:${color.white};color:${color.ink}}
 .position{position:absolute;top:8px;z-index:2;padding:8px 12px;border-radius:10px;background:${color.white};color:${color.ink};font:16px/1.4 ${font.bold}}
 .words-board{border-color:${color.ink}}
 .words-board-text{font-family:${font.heavy}}
+.post-strip{color:${color.ink}}
+.post-strip-try{background:${color.white};font-family:${font.bold}}
 .alone [data-board-slot]{min-height:0;padding-bottom:5cqw}
 .picture{margin:0 0 24px}
 .picture-fallback .missing{color:${stage.byline};font-size:16px}

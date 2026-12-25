@@ -1,10 +1,10 @@
-import { currentDraft, type Draft, fingerprint, forgetDraft, isAllSent, type Marked, takeNotSent } from './drafts.ts'
+import { currentDraft, type Draft, fingerprint, forgetDraft, isAllSent, isOnItsWay, type Marked, saveDraft, takeNotSent, wordsOf } from './drafts.ts'
 import { isConnected } from './api.ts'
 import { ensureDesk, previewAddress } from './desk.ts'
 import { holding } from './lock.ts'
 import { forgetDraftNews } from './news.ts'
 import { noteMode, onSite, type Project, projectFor, projectPath, rememberFolder } from './projects.ts'
-import { draftPage, LATER, look, postPage, projectPage } from './site.ts'
+import { draftPage, LATER, look, postPage, projectPage, wakeSender } from './site.ts'
 import { Refusal, refusal, type Word, wordOf } from './words.ts'
 
 // What the tools share. Each answer is an object with `ok`, and `next` says in plain words what to do now. Words that people
@@ -58,12 +58,27 @@ const withNotSent = (answer: Answer, notSent: NotSent): Answer => (notSent ? {
     `${notSent.pictures ? ' and add the pictures with attach_media (vibesquad draft attach)' : ''}.`,
 } : answer)
 
-const pictures = ({ pictures }: Draft) => pictures.map(({ id, alt }) => ({ mediaId: id, alt }))
+const pictures = ({ pictures }: Draft) => pictures.map(({ id, alt, video, up, sending }) => ({ mediaId: id, alt, ...(video && { video }), ...(!up && sending && { state: 'on_its_way' }) }))
+
+/** For the end of `next`, while a video is on its way. */
+export const aboutVideo = (draft: Draft) => (isOnItsWay(draft)
+  ? ' The video is on its way to vibesquad, which can take a few minutes. You don’t have to wait. Until it’s there the draft says that the video hasn’t finished, and it can’t be posted. get_status (vibesquad draft status) says when it’s there.' : '')
+
+/** For the end of `next`, once: why a video isn't in the draft any more. */
+export function sayVideoProblem(project: Project, draft: Draft): string {
+  const { videoProblem } = draft
+  if (!videoProblem) return ''
+  draft.videoProblem = undefined
+  saveDraft(project, draft)
+  return ` ${videoProblem === 'wrong_kind' ? 'vibesquad couldn’t use the video.' : refusal(videoProblem).message} It was taken out of the draft. Tell the maker.`
+}
 
 /** What the version stands for, so an agent always sees what it would be posting. */
-export const view = async (draft: Draft) => ({
-  version: fingerprint(draft), url: await addressOf(draft), headline: draft.headline, body: draft.body, pictures: pictures(draft),
-})
+export const view = async (draft: Draft) => {
+  // Also so that one that stopped halfway goes on.
+  if (isOnItsWay(draft)) await wakeSender()
+  return { version: fingerprint(draft), url: await addressOf(draft), ...wordsOf(draft), pictures: pictures(draft) }
+}
 
 async function addressOf(draft: Draft): Promise<string> {
   if (draft.site?.posted) return postPage(draft)

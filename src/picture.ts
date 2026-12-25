@@ -1,9 +1,11 @@
 import { constants } from 'node:fs'
 import { type FileHandle, open } from 'node:fs/promises'
-import { cleanPicture, inspect, pickColors, pictureAnimation, pictureByteLimit, type PictureType } from '@vibesquad/core'
+import {
+  cleanPicture, fullPictureSide, inspect, isFullOf, pickColors, pictureAnimation, pictureByteLimit, pictureSide, type PictureType,
+} from '@vibesquad/core'
 import { isWord, refusal, wordOf } from './words.ts'
 
-const MAX_SIDE = 2000
+const MAX_SIDE = pictureSide
 /** A still one is made smaller here, so it can be much bigger than what is sent. 268 million pixels is what sharp takes by itself. */
 const STILL = { bytes: 100 * 1024 * 1024, dots: 16_383 ** 2 }
 /** A moving one mostly goes as it is. The pixels are those of all its frames together. */
@@ -11,6 +13,8 @@ const MOVING = { bytes: pictureByteLimit, dots: 500_000_000 }
 
 export type Prepared = {
   bytes: Uint8Array; type: PictureType; width: number; height: number; animated: boolean; stage: string; bar: string
+  /** The same still picture in its full size, when that is bigger. People see it when they open the picture. */
+  full?: Uint8Array
 }
 
 const inMegabytes = (bytes: number) => `${Math.round(bytes / 1024 / 1024 * 10) / 10} MB`
@@ -30,11 +34,12 @@ async function prepare(path: string): Promise<Prepared> {
   const { original, animated } = await readPicture(path)
   const { default: sharp } = await import('sharp')
   const options = { limitInputPixels: (animated ? MOVING : STILL).dots, animated }
+  // No `keepMetadata`: sharp then leaves out the place, the camera and everything else that isn't the picture itself.
+  const madeTo = (side: number) => sharp(original, options).autoOrient().resize({ width: side, height: side, fit: 'inside', withoutEnlargement: true })
+    .webp({ quality: 90, effort: animated ? 2 : 4 }).timeout({ seconds: 60 }).toBuffer()
   try {
     let bytes = animated ? cleanAnimation(original) : null
-    // No `keepMetadata`: sharp then leaves out the place, the camera and everything else that isn't the picture itself.
-    bytes ??= await sharp(original, options).autoOrient().resize({ width: MAX_SIDE, height: MAX_SIDE, fit: 'inside', withoutEnlargement: true })
-      .webp({ quality: 90, effort: animated ? 2 : 4 }).timeout({ seconds: 60 }).toBuffer()
+    bytes ??= await madeTo(MAX_SIDE)
     const picture = inspect(bytes)
     if (!picture || picture.hasPrivateData || picture.animated !== animated) throw refusal('wrong_kind')
     if (bytes.length > pictureByteLimit) {
@@ -43,13 +48,28 @@ async function prepare(path: string): Promise<Prepared> {
     const { type, width, height } = picture
     const small = await sharp(bytes).resize({ width: 256, height: 256, fit: 'inside', withoutEnlargement: true })
       .ensureAlpha().raw().toBuffer({ resolveWithObject: true })
-    return { bytes, type, width, height, animated, ...pickColors(small.data, small.info.width, small.info.height) }
+    const full = animated || Math.max(width, height) < MAX_SIDE ? null : await makeFull(madeTo, picture)
+    return { bytes, type, width, height, animated, ...pickColors(small.data, small.info.width, small.info.height), ...(full && { full }) }
   } catch (error) {
     if (isWord(wordOf(error))) throw error
     const { message } = error as Error
-    if (message.startsWith('timeout:')) throw tooBig('It took too long to make that picture ready for a post. Make it smaller')
+    // Only the time limit stops libvips. Its other threads can say so before the line that says why is written.
+    if (/^(timeout:|VipsImage: killed )/m.test(message)) throw tooBig('It took too long to make that picture ready for a post. Make it smaller')
     throw /pixel limit/.test(message) ? tooManyDots(animated) : refusal('wrong_kind')
   }
+}
+
+/** Null when it can't be made, isn't bigger, or doesn't fit in a file: a post is fine without it. */
+async function makeFull(madeTo: (side: number) => Promise<Uint8Array>, small: { width: number; height: number }): Promise<Uint8Array | null> {
+  let side: number = fullPictureSide
+  for (let tries = 0; tries < 4 && side > MAX_SIDE; tries++) {
+    const bytes = await madeTo(side).catch(() => null)
+    const full = bytes && inspect(bytes)
+    if (!full || full.hasPrivateData || full.animated || !isFullOf(small, full)) return null
+    if (bytes.length <= pictureByteLimit) return bytes
+    side = Math.floor(Math.max(full.width, full.height) * Math.sqrt(pictureByteLimit / bytes.length) * 0.95)
+  }
+  return null
 }
 
 /** The frames as they are, when nothing has to change but what can't be seen. Null when sharp has to make it again. */

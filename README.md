@@ -12,6 +12,14 @@ You need a Mac or Linux, [Node](https://nodejs.org) 22 or newer, and [Claude Cod
 
 It says what it will add and asks if that’s fine. Then load it in your agent: in Claude Code, type /reload-plugins (or start it again); in Antigravity, quit it and start it again. Open a project and ask it to write a vibesquad post. In the projects you add, it also offers to write one when there may be something to tell: a line at the end of its answer, after a push or after a few turns. If you say yes, it writes the draft. If there’s nothing to tell, it says nothing about it. vibesquad asks it to think about that at most every half hour for each project.
 
+If you have more projects, your agent can look for the ones worth sharing. Say this to it:
+
+```
+Scan the folder I use for my coding projects for things to share and post on vibesquad.
+```
+
+It asks which folder that is, and never looks through your whole home folder. In that folder the helper reads the names of your projects, the start of each README, `package.json`, `CNAME`, the names of pictures, and from git when each was last worked on, how many of the last commits are yours, and where the repo is hosted. It opens no `.env` or key files, runs none of your code, and sends none of this to vibesquad. Your agent reads the list, shows you at most five that could be worth a post, and asks which ones to draft. It writes at most three at a time, and you post the ones you like.
+
 ## What it puts on your computer
 
 - A small helper, in the folder `~/.vibesquad`. The part that prepares your pictures comes from npm.
@@ -28,7 +36,7 @@ When there’s a draft to look at, the helper shows it on a page that only works
 All of this is in `~/.vibesquad`:
 
 - The projects you add: their name, description, link, and the folder they’re in.
-- Your drafts, with copies of the pictures in them, the words of each project’s last ten posts, and notes that your agent saves for a later post.
+- Your drafts, with their links and copies of the pictures and videos in them (a video’s copy goes when its draft is posted or deleted), the words of each project’s last ten posts, and notes that your agent saves for a later post.
 - How you want your posts, in `voice.txt`: what you told your agent about them, and the last 20 drafts you changed, before and after. Your agent reads it before it writes a draft, in every project. It gets the words from before your change only in the project they came from, and they aren’t kept when they have a key, an email address or another private address in them. Your agent can add up to 30 lines. You can read the file, write as much in it as you like, or delete it.
 - How many times your agent finished a turn, and when it was last asked to think about a post.
 - What your agent still has to hear: that question, or that you posted or deleted its draft. Also when the helper last looked if you did.
@@ -42,15 +50,17 @@ The key that connects this computer to your account is in your Mac’s keychain.
 
 - **Before you connect this computer to your account:** your projects and drafts stay on it.
 - **When the page opens that asks you to connect:** it gets this computer’s name, so you can recognize it. That’s also so if you then choose “Not now”.
-- **Once you’re connected:** the draft you wanted to post goes to your own vibesquad account. From then on, each new draft and its pictures go there as soon as your agent writes them, before you have read them. Only you can see them there. A project you add goes there right away too, with its name, description and link, and keeps its address. Only you can see a project made this way, until you post about it or open it on vibesquad. Posting also opens the project to the people who can see the post, if they couldn’t see it yet. That’s why your agent checks those words with you first.
+- **Once you’re connected:** the draft you wanted to post goes to your own vibesquad account. From then on, each new draft goes there with its link and its pictures or video as soon as your agent writes it, before you have read it. Only you can see them there. A project you add goes there right away too, with its name, description and link, and keeps its address. Only you can see a project made this way, until you post about it or open it on vibesquad. Posting also opens the project to the people who can see the post, if they couldn’t see it yet. That’s why your agent checks those words with you first.
 
 A draft on your account that your agent wrote goes away seven days after its last change, if you didn’t post it or change it yourself.
 
-Hidden data in a picture, like where a photo was taken, is taken out before it goes.
+A big picture goes there twice: made smaller for the post, and up to 5120 pixels for people who open it. Hidden data in a picture, like where a photo was taken, is taken out of both before they go.
+
+A video goes from the helper’s own copy, and where it was filmed is taken out of that copy first. When the helper can’t read all of a video, it doesn’t send it. A place can still be in the picture or the sound itself, or in a part of the file that only some cameras know. The video goes to Mux, the company that keeps and plays vibesquad’s videos, over a link made for that one video. It’s sent in the background, by the small program that also shows your previews, so your agent doesn’t have to wait.
 
 Each request says which version of the helper this is. When your agent starts, the helper also asks your account for which of your projects it may offer drafts. While your agent is open, and for a day after a draft on your account last changed, it also asks there now and then if you posted or deleted that draft.
 
-The helper never sends your code, your conversations with your agent, the notes, `voice.txt`, or where your files are. But your agent writes the draft, so read it before you post it.
+The helper never sends your code, the list of your projects from a scan, your conversations with your agent, the notes, `voice.txt`, or where your files are. But your agent writes the draft, so read it before you post it.
 
 ## When there’s a new version
 
@@ -62,11 +72,11 @@ After an update, type /reload-plugins in Claude Code. In its desktop app, start 
 
 ## Who can post
 
-Only you, in your own browser. Your agent can write and change a draft, but it can’t post one. Until you post it, nobody else can see it.
+Only you, in your own browser. Your agent can write and change a draft, but it can’t post one. A draft you changed yourself, also only its link, is yours: your agent can’t change it any more. Until you post it, nobody else can see it.
 
 ## Change your mind
 
-Claude Code and Antigravity normally ask before they write a draft. You can let them write private drafts, with pictures from this computer, and remember how you want your posts, without asking each time. Once you’re connected, those go to your account before you have read them. They still ask before they create a project or open a draft for you to post.
+Claude Code and Antigravity normally ask before they write a draft. You can let them write private drafts, with pictures and videos from this computer, and remember how you want your posts, without asking each time. Once you’re connected, those go to your account before you have read them. They still ask before they create a project, list the projects in a folder, or open a draft for you to post.
 
 | To do this | Run this |
 | --- | --- |
